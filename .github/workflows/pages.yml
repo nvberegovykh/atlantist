@@ -44,7 +44,7 @@ jobs:
         run: |
           node --check scripts/build-pages.js
           node --check scripts/test-pages.js
-          node --check public/js/browser-studio.js
+          node --input-type=module --check < public/js/browser-studio.js
 
       - name: Build isolated Pages artifact
         run: node scripts/build-pages.js
