@@ -4,11 +4,11 @@
 
 ## Executive finding
 
-GitHub can become the source-of-truth and release-control plane: code review, CI, security checks, artifact generation, versioning, and static frontend deployment can all be driven by GitHub Actions.
+GitHub can become the source-of-truth and release-control plane: code review, CI, security checks, artifact generation, versioning, and static frontend deployment can be managed through GitHub. The repository's currently verified Pages route is its existing branch-source deployment from `main`, not a custom Actions workflow.
 
 GitHub Pages is static hosting. It cannot replace a persistent Node process, PostgreSQL, Redis, authenticated API, WebSocket server, payment webhook, private AI proxy, or background worker. Moving those responsibilities into a public Pages bundle would either break features or expose credentials and user data.
 
-The current Pages workflow is intentionally a **preview deployment of the isolated Browser Studio slice**, not a claim that the complete Atlantist or REVEX platform has migrated. It deploys only `public/browser-studio.html`, its CSS, and its JS as the Pages root. It does not publish the legacy application shell or backend-dependent UI.
+The current Pages site is intentionally a **preview deployment of the isolated Browser Studio slice**, not a claim that the complete Atlantist or REVEX platform has migrated. The root landing page links to `/studio/`, which contains only the browser Studio HTML, CSS, and JS. It does not publish the legacy application shell or backend-dependent UI. Deployment uses the repository's existing branch-source Pages configuration because the added custom workflow repeatedly failed before runner assignment.
 
 ## Repository and release findings
 
@@ -17,7 +17,7 @@ The current Pages workflow is intentionally a **preview deployment of the isolat
 - `server.js` requires `DATABASE_URL`, initializes Express, database access, authentication, WebSockets, Wallt stores, and static serving.
 - The existing CI is server-centric. It runs secret scan first; lint, unit, and smoke jobs depend on that gate. A failed secret scan skips downstream jobs.
 - The separate security workflow runs `npm audit --audit-level=high`. The inspected PR run failed in this job. The exact audit finding was not available in the retrieved logs.
-- The current PR run also failed Secret Scan. Its job log was not retrievable, so the exact finding is unconfirmed. Do not suppress or whitelist it without identifying the finding and verifying whether it is a real secret, PII, or false positive.
+- The current PR workflows repeatedly failed before runner assignment: the affected jobs report `runner_id: 0`, empty `runner_name`, and no executed steps. No scanner or audit step ran in those attempts, so they do not establish a Secret Scan or npm audit finding. Inspect GitHub Actions run annotations and repository/account Actions settings (including billing budgets and hosted-runner policy); escalate to GitHub Support if no reason is provided.
 - `publish-open-source.yml` contains a force-push to a separate public repository. Treat that as a high-impact destructive publishing path; audit its target, token scope, source branch, sanitization, and recovery procedure before enabling or relying on it.
 - The existing ad-generation workflow uses production credentials and external upload/database integrations. It is not part of the Pages release path.
 - Repository rulesets API returned an empty list. Branch protection could not be inspected through the available GitHub integration permissions; verify required checks and protection settings in repository settings.
@@ -50,7 +50,7 @@ The audited repository is named `atlantist`. The inspected source tree contains 
 
 ## Pages preview contract
 
-The new workflow builds a minimal static artifact from the isolated Browser Studio files. The build rejects API calls, WebSocket references, cookie access, server environment references, and common credential markers. The Pages preview uses relative asset paths for the GitHub project-site prefix and is marked `noindex`.
+The published Studio is a minimal static export of the isolated Browser Studio files. Its project-relative asset paths support the GitHub project-site prefix, and the preview is marked `noindex`. The source-level export checks reject API calls, WebSocket references, cookie access, server environment references, and common credential markers; those checks still need a successful hosted runner execution.
 
 This preview is intentionally limited:
 - no full parametric engine or full Atlantist app shell;
