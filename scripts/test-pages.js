@@ -28,7 +28,7 @@ for (const marker of ['id="model-canvas"', 'id="element-list"', 'id="properties"
 for (const marker of ['./css/browser-studio.css', './js/browser-studio.js', 'href="./"']) {
   if (!html.includes(marker)) throw new Error(`Relative Pages asset reference missing: ${marker}`);
 }
-for (const marker of ['localStorage', 'import * as THREE', 'OrbitControls']) {
+for (const marker of ['localStorage', 'import * as THREE', 'OrbitControls', 'function parseProject(data)', 'escapeAttr(e.id)', 'Project exceeds the 5,000 element preview limit']) {
   if (!js.includes(marker)) throw new Error(`Browser Studio runtime marker missing: ${marker}`);
 }
 if (/\bfetch\s*\(|\/api\/|\bWebSocket\b|process\.env/i.test(js)) {
