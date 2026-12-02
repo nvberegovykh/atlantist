@@ -32,9 +32,10 @@ const css = fs.readFileSync(sources.css, 'utf8');
 
 html = html
   .replace('href="/css/browser-studio.css"', 'href="./css/browser-studio.css"')
-  .replace('src="/js/browser-studio.js"', 'src="./js/browser-studio.js"');
+  .replace('src="/js/browser-studio.js"', 'src="./js/browser-studio.js"')
+  .replace('href="/"', 'href="./"');
 
-if (html.includes('href="/css/browser-studio.css"') || html.includes('src="/js/browser-studio.js"')) {
+if (html.includes('href="/css/browser-studio.css"') || html.includes('src="/js/browser-studio.js"') || html.includes('href="/"')) {
   throw new Error('Pages export contains unresolved root-absolute asset paths.');
 }
 
