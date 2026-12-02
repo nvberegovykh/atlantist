@@ -59,6 +59,10 @@ See `.env.example` for the full list.
 
 Environmental values are recorded assumptions. The local workspace does not calculate structural stability, code compliance, energy performance, approvals or construction readiness. Polywave information-modeling research is complete; this implementation uses its geometry representation without claiming structural verification.
 
+## Economic Interoperability Research
+
+A separate research architecture explores a consent-based financial coordination layer for households, businesses, nonprofits, and public entities: account aggregation, double-entry reconciliation, debt and liquidity analysis, local/global economic mapping, and explainable opportunity comparisons across banking, insurance, taxation, business, investment, and charity. It is a proposal, not a live banking product; regulated custody, credit, insurance, payment execution, tax practice, and investment services require qualified providers and explicit authorization. See [Economic Interoperability & Adaptive Finance](./docs/ECONOMIC_INTEROPERABILITY_FINANCE.md).
+
 ## Key Directories
 
 | Directory | Purpose |
