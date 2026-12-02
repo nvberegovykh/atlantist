@@ -56,7 +56,7 @@ See `.env.example` for the full list.
 - **Project interchange** — validated versioned JSON import/export, including conversion from the previous Browser Studio schema
 - **Local persistence** — autosave in the current browser; no database persistence or cross-device sync
 
-Environmental values are recorded assumptions. The local preview does not calculate structural stability, code compliance, energy performance, approvals or construction readiness. Its polywave representation is experimental and is not a validated mechanics model.
+Environmental values are recorded assumptions. The local workspace does not calculate structural stability, code compliance, energy performance, approvals or construction readiness. Polywave information-modeling research is complete; this implementation uses its geometry representation without claiming structural verification.
 
 ## Key Directories
 

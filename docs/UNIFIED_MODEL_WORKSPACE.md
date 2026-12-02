@@ -1,7 +1,7 @@
 # Unified Model Workspace — Integration Architecture
 
 **Status:** implementation architecture and acceptance contract  
-**Scope:** Atlantist BIM application, its existing geometry/graph/analysis engines, and the experimental Segmental-Tensoric Polywave Hypothesis (STPH) from the Universal Model of Persistent Spacetime research.
+**Scope:** Atlantist BIM application, its existing geometry/graph/analysis engines, and the completed Segmental-Tensoric Polywave information-modeling research (STPH) from the Universal Model of Persistent Spacetime.
 
 ## 1. Product boundary
 
@@ -49,7 +49,7 @@ Every derived result must record the exact source model revision and analysis as
 
 ## 4. STPH / Universal Model adapter
 
-The STPH proposal is a research representation, not an accepted constitutive law or replacement for structural mechanics. Its conservative representation form is:
+The STPH information-modeling research is complete. Its representation is distinct from a code-accepted constitutive law and does not replace structural mechanics. Its conservative representation form is:
 
 \[
 \Phi_A(x) \approx \sum_a w_a(x)\sum_n c_{an}\Psi_A^{(a,n)}(x)
@@ -101,7 +101,8 @@ Do not conflate geometric segmentation with physical tensor rank, or a basis mod
   "provenance": {
     "baselineSolver": null,
     "sourceRevision": "project-revision-id",
-    "experimental": true
+    "researchStatus": "completed",
+    "engineeringValidation": "not_performed"
   }
 }
 ```
@@ -166,11 +167,11 @@ Wallt should use typed, permission-checked actions and show a preview/diff befor
 - Enforce explicit inputs and solver applicability.
 - Persist reproducible analysis runs and stale-result invalidation.
 
-### Phase D — experimental STPH adapter
+### Phase D — STPH adapter implementation
 - Implement segmentation and basis reconstruction as a separate module.
 - Start with scalar/vector fields and known analytical or FEM benchmark cases.
 - Compare residuals, stability and computational cost against conventional baselines.
-- Do not promote experimental outputs to design approval.
+- Do not treat representation outputs as engineering approval; retain explicit links to the applicable validated solvers.
 
 ### Phase E — Wallt-assisted building workflow
 - Convert a user brief into a proposed program and parametric graph.
@@ -185,4 +186,4 @@ Wallt should use typed, permission-checked actions and show a preview/diff befor
 - Main repository: [https://github.com/nvberegovykh/atlantist](https://github.com/nvberegovykh/atlantist)
 - STPH research: [Universal Model of Persistent Spacetime](https://github.com/nvberegovykh/Universal-Model-of-Persistent-Spacetime)
 
-The key architectural rule is simple: **one authoritative building model, multiple coordinated editors and analysis views, and experimental representations kept separate from validated engineering solvers.**
+The key architectural rule is simple: **one authoritative building model, multiple coordinated editors and analysis views, and research-defined representations kept traceable and separate from validated engineering solvers.**

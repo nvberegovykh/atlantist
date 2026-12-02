@@ -19,7 +19,7 @@
 - GitHub Pages is static. It provides local suggestions only; server Wallt is unavailable there. A self-hosted/server deployment can expose the existing Wallt endpoint if its configured provider and database are available.
 - The server Wallt endpoint uses server-managed OpenAI configuration. No API key is collected or stored in this client. Sending a prompt is an explicit user action and may incur provider charges.
 - The environment inputs are assumptions, not measured site data. Basic geometry checks, generated triangulation and concept sheets do not establish physical stability, code compliance, permit readiness or constructability. Structural and building-performance solvers are not connected to this local model.
-- The polywave mesh is an experimental shape representation. It is not a validated constitutive model or a substitute for finite-element analysis.
+- Polywave information-modeling research is complete. This workspace implements its geometry representation; the connected product does not yet include a polywave mechanics solver, structural verification or code approval.
 - The page loads Three.js from jsDelivr and therefore needs network access for the 3D viewport. Project editing and local suggestions otherwise run in the browser.
 
 ## Build and publish
