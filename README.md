@@ -4,6 +4,10 @@ Browser-based Building Information Modeling platform. Engineers place walls, col
 
 > **Project Status:** Active development. The hosted version at [atlantist.polsia.app](https://atlantist.polsia.app) includes integrations not yet in this open-source release. PRs welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md).
 
+## Browser-only preview
+
+A standalone client-side BIM sandbox is available at [`/browser-studio.html`](./public/browser-studio.html). It runs without the Atlantist application server or database, stores its demo project in browser storage, and supports local JSON import/export. See [Browser-only Studio architecture](./docs/BROWSER_ONLY_STUDIO.md). This is an independent preview; the full legacy workspace still contains server-backed workflows.
+
 ## Stack
 
 Node.js + Express + PostgreSQL (Neon) + Three.js + WebSocket
