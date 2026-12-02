@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07111d">
+  <title>Atlantist Studio — Browser BIM</title>
+  <meta name="description" content="A browser-native BIM sandbox. Create, edit, save and export a local building model without an application server.">
+  <link rel="stylesheet" href="/css/browser-studio.css">
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+  </script>
+  <script type="module" src="/js/browser-studio.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Atlantist home"><span class="brand-mark">A</span><span>ATLANTIST <small> BROWSER STUDIO</small></span></a>
+    <div class="project-title"><span class="live-dot"></span><input id="project-name" aria-label="Project name" value="Untitled building" maxlength="80"></div>
+    <div class="top-actions">
+      <span class="local-indicator"><i></i> LOCAL SESSION</span>
+      <button class="btn btn-quiet" id="new-project">New</button>
+      <button class="btn btn-quiet" id="import-project">Import</button>
+      <button class="btn btn-primary" id="export-project">Export project ↗</button>
+      <input type="file" id="file-input" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="tool-rail" aria-label="Model tools">
+      <div class="rail-label">BUILD</div>
+      <button class="tool active" data-tool="select" title="Select (V)"><span>↖</span><small>Select</small></button>
+      <button class="tool" data-tool="wall" title="Add wall"><span>▤</span><small>Wall</small></button>
+      <button class="tool" data-tool="column" title="Add column"><span>▥</span><small>Column</small></button>
+      <button class="tool" data-tool="floor" title="Add floor"><span>▱</span><small>Floor</small></button>
+      <div class="rail-separator"></div>
+      <button class="tool" id="fit-view" title="Fit model to view"><span>⌗</span><small>Frame</small></button>
+      <button class="tool" id="reset-camera" title="Reset camera"><span>◇</span><small>Orbit</small></button>
+    </aside>
+
+    <section class="viewport-column">
+      <div class="view-toolbar">
+        <div class="view-tabs"><button class="view-tab active">3D MODEL</button><span class="view-tab-muted">BROWSER GEOMETRY ENGINE</span></div>
+        <div class="view-actions"><button id="toggle-grid" class="icon-btn" aria-pressed="true">Grid <b>ON</b></button><button id="toggle-axes" class="icon-btn" aria-pressed="true">Axes <b>ON</b></button></div>
+      </div>
+      <div class="viewport-wrap">
+        <canvas id="model-canvas" aria-label="Interactive 3D building model"></canvas>
+        <div class="viewport-hud"><span id="tool-hint">Select elements · drag to orbit · scroll to zoom</span><span id="model-count">0 ELEMENTS</span></div>
+        <div class="view-cube"><span>TOP</span><div> N </div><span>3D</span></div>
+        <div id="empty-hint" class="empty-hint"><div class="empty-glyph">⌂</div><strong>Your model starts here</strong><p>Add a wall, column, or floor from the left toolbar.</p><button class="btn btn-primary" id="create-demo">Load sample building</button></div>
+      </div>
+      <footer class="statusbar"><span><i class="status-ok"></i> Renderer ready</span><span id="save-status">Saved locally</span><span>Units: metres</span><span>Atlantist Web Engine · Preview</span></footer>
+    </section>
+
+    <aside class="side-panel">
+      <section class="panel-section">
+        <div class="panel-heading"><span>PROJECT</span><span class="panel-kicker">LOCAL</span></div>
+        <div class="project-summary"><div class="project-icon">⌂</div><div><strong id="summary-name">Untitled building</strong><small>Browser workspace</small></div></div>
+        <div class="metric-grid"><div><strong id="element-total">0</strong><small>Elements</small></div><div><strong id="floor-total">0</strong><small>Floors</small></div><div><strong id="volume-total">0.0</strong><small>m³ volume</small></div></div>
+      </section>
+      <section class="panel-section element-section">
+        <div class="panel-heading"><span>MODEL TREE</span><span id="tree-count" class="panel-kicker">0 ITEMS</span></div>
+        <div id="element-list" class="element-list"><div class="tree-empty">No elements yet</div></div>
+      </section>
+      <section class="panel-section properties-section">
+        <div class="panel-heading"><span>PROPERTIES</span><span class="panel-kicker" id="property-type">NONE</span></div>
+        <div id="properties" class="properties-empty">Select an element to inspect its parameters.</div>
+      </section>
+      <section class="panel-section capability-section">
+        <div class="panel-heading"><span>CAPABILITIES</span><span class="panel-kicker">CLIENT-SIDE</span></div>
+        <div class="capability"><span class="capability-dot"></span><div><strong>Parametric primitives</strong><small>Editable dimensions and placement</small></div></div>
+        <div class="capability"><span class="capability-dot"></span><div><strong>Local project storage</strong><small>Autosaved in this browser</small></div></div>
+        <div class="capability"><span class="capability-dot"></span><div><strong>JSON interchange</strong><small>Import and export model data</small></div></div>
+        <p class="capability-note">This is an independent browser sandbox. No account, API, database, or private core is used.</p>
+      </section>
+    </aside>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
