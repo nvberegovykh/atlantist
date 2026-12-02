@@ -1,7 +1,12 @@
 # Economic Interoperability & Adaptive Finance
+
+![Atlantist EcOps architecture](./assets/ecops-architecture.svg)
+
 **Status:** Research architecture / proposal — not production financial software  
 **Owner:** Atlantist research  
 **Branch:** `research/economic-interoperability-finance`
+
+![EcOps operating cycle](./assets/ecops-operating-cycle.svg)
 
 ## 1. Executive thesis
 
