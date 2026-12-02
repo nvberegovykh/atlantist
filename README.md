@@ -1,5 +1,11 @@
 # Atlantist Information Model Workspace
 
+![Atlantist EcOps architecture](./docs/assets/ecops-architecture.svg)
+
+> An independent information-modeling workspace and research platform for adaptive geometry, polywave information modeling, and entity-centered economic operations.
+
+**Visual language:** [Atlantist Visual System](./docs/VISUAL_SYSTEM.md) · **Research:** [EcOps study](./docs/ECOPS_ECONOMIC_OPERATIONS_STUDY.md) · [Economic interoperability](./docs/ECONOMIC_INTEROPERABILITY_FINANCE.md)
+
 An independent, browser-based parametric building workspace for adaptive geometry and concept development. Its shared project model supports editable segments, support nodes, planar and freeform surfaces, TPS-PIM-001 information records, environmental assumptions, local-first design assistance, and model-derived concept sheets.
 
 > **Project Status:** Active development. The hosted version at [atlantist.polsia.app](https://atlantist.polsia.app) includes integrations not yet in this open-source release. PRs welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md).
