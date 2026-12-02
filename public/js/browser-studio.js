@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { encodeGraphDiffusionVectorField } from './pim-codec.mjs';
+import { buildCurvedSurfaceMesh } from './curved-surfaces.js';
 
 const STORAGE_KEY = 'atlantist.information-model.project.v3';
 const LEGACY_KEYS = ['atlantist.polywave-studio.project.v2', 'atlantist.browser-studio.project.v1'];
@@ -60,13 +61,65 @@ function defaults(type) {
   if (type === 'column') return { type, name: 'Support node', width: .35, depth: .35, height: 3, x: 0, y: 1.5, z: 0, rotation: 0 };
   if (type === 'floor') return { type, name: 'Planar surface', width: 6, depth: 5, thickness: .2, x: 0, y: .12, z: 0, rotation: 0 };
   if (type === 'freeform') return { type, name: 'Freeform surface', width: 6, depth: 5, tessellation: 8, controlPoints: makeControlGrid(6, 5), x: 0, y: 2.2, z: 0, rotation: 0, rotationEuler: [0, 0, 0], scale: [1, 1, 1] };
+  if (type === 'engineSurface') return { type, name: 'Parametric surface', surface_type: 'paraboloid_elliptic', parameters: surfaceDefaults('paraboloid_elliptic'), x: 0, y: 2, z: 0, rotation: 0 };
+}
+const surfaceFamilies=['hyperboloid_one','paraboloid_elliptic','paraboloid_hyperbolic','ruled','nurbs','revolution','sweep','loft'];
+function surfaceDefaults(family) {
+  if(family==='hyperboloid_one')return {radius_a:2,waist_c:1,half_height:3,segments_u:32,segments_v:24};
+  if(family==='paraboloid_hyperbolic'||family==='paraboloid_elliptic')return {a:3,b:2,p:.8,half_height:3,segments_u:32,segments_v:24};
+  if(family==='ruled')return {segments_along:16,segments_curve:24,curve1:[{x:-4,y:0,z:-2},{x:0,y:0,z:2},{x:4,y:0,z:-2}],curve2:[{x:-4,y:4,z:-2},{x:0,y:4,z:2},{x:4,y:4,z:-2}]};
+  if(family==='nurbs')return {segments_u:24,segments_v:24,degree_u:2,degree_v:2};
+  if(family==='revolution')return {segments_u:32,segments_v:20};
+  if(family==='sweep')return {segments_path:32,segments_profile:12};
+  if(family==='loft')return {};
+  return surfaceDefaults('paraboloid_elliptic');
+}
+function validateSurfaceParameter(key,raw) {
+  let value=Number(raw);if(!Number.isFinite(value))throw Error(`Invalid surface parameter ${key}`);
+  if(key.startsWith('segments_'))value=Math.max(4,Math.min(40,Math.round(value)));
+  else if(key.startsWith('degree_'))value=Math.max(1,Math.min(3,Math.round(value)));
+  else if(['a','b','p','radius_a','waist_c','half_height'].includes(key)){if(value<=0||value>10000)throw Error(`${key} must be positive and at most 10,000`);}
+  else value=Math.max(-10000,Math.min(10000,value));
+  return value;
+}
+function defaultSurfaceExtras(family) {
+  if(family==='nurbs')return {control_points:Array.from({length:4},(_,u)=>Array.from({length:4},(_,v)=>({x:(u/3-.5)*6,y:(u===1||u===2)&&(v===1||v===2) ? .65 : 0,z:(v/3-.5)*5})))};
+  if(family==='revolution')return {profile_curve:{type:'line',points:[{x:0,y:-3,z:0},{x:2,y:0,z:0},{x:0,y:3,z:0}]},axis_start:{x:0,y:-3,z:0},axis_end:{x:0,y:3,z:0}};
+  if(family==='sweep')return {profile_curve:{type:'line',points:[{x:-.7,y:0,z:0},{x:.7,y:0,z:0}]},path_curve:{type:'line',points:[{x:-4,y:0,z:0},{x:0,y:2,z:0},{x:4,y:0,z:0}]}};
+  if(family==='loft')return {loft_cross_sections:[{points:[{x:-1,y:0,z:-1},{x:1,y:0,z:-1},{x:1,y:0,z:1},{x:-1,y:0,z:1}]},{points:[{x:-.5,y:3,z:-.5},{x:.5,y:3,z:-.5},{x:.5,y:3,z:.5},{x:-.5,y:3,z:.5}]}]};
+  return {};
+}
+function validateCurvePoints(value) {
+  const points=Array.isArray(value)?value:value?.points;
+  if(!Array.isArray(points)||points.length<2||points.length>100||points.some(p=>!p||!['x','y','z'].every(k=>Number.isFinite(Number(p[k]))&&Math.abs(Number(p[k]))<=10000)))throw Error('Guide curves need 2–100 finite XYZ points');
+  return Array.isArray(value)?points.map(p=>({x:Number(p.x),y:Number(p.y),z:Number(p.z)})):{...value,points:points.map(p=>({x:Number(p.x),y:Number(p.y),z:Number(p.z)}))};
+}
+function validateSurfaceExtra(key,value) {
+  if(key==='control_points'){
+    if(!Array.isArray(value)||value.length<2||value.length>20||value.some(row=>!Array.isArray(row)||row.length<2||row.length>20||row.some(p=>!p||!['x','y','z'].every(k=>Number.isFinite(Number(p[k]))&&Math.abs(Number(p[k]))<=10000))))throw Error('NURBS control points need a rectangular grid of finite XYZ values');
+    if(value.some(row=>row.length!==value[0].length))throw Error('NURBS control point rows must have matching lengths');
+    return value.map(row=>row.map(p=>({x:Number(p.x),y:Number(p.y),z:Number(p.z)})));
+  }
+  if(key==='loft_cross_sections'){
+    if(!Array.isArray(value)||value.length<2||value.length>32)throw Error('A loft needs 2–32 cross sections');
+    return value.map(section=>({points:validateCurvePoints(section).points}));
+  }
+  if(key==='axis_start'||key==='axis_end'){
+    if(!value||!['x','y','z'].every(k=>Number.isFinite(Number(value[k]))&&Math.abs(Number(value[k]))<=10000))throw Error('Surface axis needs finite XYZ values');
+    return {x:Number(value.x),y:Number(value.y),z:Number(value.z)};
+  }
+  return validateCurvePoints(value);
+}
+function resetSurfaceFamily(element,family) {
+  for(const key of ['control_points','profile_curve','path_curve','axis_start','axis_end','loft_cross_sections'])delete element[key];
+  element.surface_type=family;element.parameters=surfaceDefaults(family);Object.assign(element,defaultSurfaceExtras(family));
 }
 function makeControlGrid(width = 6, depth = 5) {
   const points = [];
   for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) points.push([(col / 3 - .5) * width, 0, (row / 3 - .5) * depth]);
   return points;
 }
-const validTypes = ['wall', 'column', 'floor', 'freeform', 'polywave'];
+const validTypes = ['wall', 'column', 'floor', 'freeform', 'engineSurface', 'polywave'];
 function parseProject(data) {
   if (!data || !['atlantist-browser-project', 'atlantist-polywave-project', 'atlantist-information-model'].includes(data.schema) || !Array.isArray(data.elements)) throw Error('This is not an Atlantist project file');
   if (data.elements.length > 5000) throw Error('Project exceeds the 5,000 object limit');
@@ -76,7 +129,7 @@ function parseProject(data) {
     const base = defaults(migratedType), e = { ...base, type: migratedType };
     e.id = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(raw.id) ? raw.id : makeId();
     e.name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 80) || base.name : base.name;
-    const keys = raw.type === 'wall' ? ['length','height','thickness','x','y','z','rotation'] : raw.type === 'column' ? ['width','depth','height','x','y','z','rotation'] : raw.type === 'floor' ? ['width','depth','thickness','x','y','z','rotation'] : raw.type === 'freeform' ? ['width','depth','tessellation','x','y','z','rotation'] : ['length','depth','amplitude','waveCount','segments','x','y','z','rotation'];
+    const keys = raw.type === 'wall' ? ['length','height','thickness','x','y','z','rotation'] : raw.type === 'column' ? ['width','depth','height','x','y','z','rotation'] : raw.type === 'floor' ? ['width','depth','thickness','x','y','z','rotation'] : raw.type === 'freeform' ? ['width','depth','tessellation','x','y','z','rotation'] : raw.type === 'engineSurface' ? ['x','y','z','rotation'] : ['length','depth','amplitude','waveCount','segments','x','y','z','rotation'];
     for (const key of keys) {
       const value = raw[key] === undefined ? base[key] : Number(raw[key]);
       const positive = ['length','height','thickness','width','depth','segments','waveCount','tessellation'].includes(key);
@@ -93,6 +146,14 @@ function parseProject(data) {
       const points = raw.type === 'freeform' && Array.isArray(raw.controlPoints) ? raw.controlPoints : makeControlGrid(e.width, e.depth);
       if (points.length !== 16 || points.some(p => !Array.isArray(p) || p.length !== 3 || p.some(n => !Number.isFinite(Number(n)) || Math.abs(Number(n)) > 10000))) throw Error('A freeform surface requires 16 finite control points');
       e.controlPoints = points.map(p => p.map(Number));
+    }
+    if(migratedType==='engineSurface'){
+      const family=surfaceFamilies.includes(raw.surface_type)?raw.surface_type:'paraboloid_elliptic',params=surfaceDefaults(family);
+      e.surface_type=family;e.parameters={...params};
+      for(const [key,baseValue] of Object.entries(params))if(typeof baseValue==='number'&&raw.parameters&&raw.parameters[key]!==undefined)e.parameters[key]=validateSurfaceParameter(key,raw.parameters[key]);
+      Object.assign(e,defaultSurfaceExtras(family));
+      for(const key of Object.keys(defaultSurfaceExtras(family)))if(raw[key]!==undefined)e[key]=validateSurfaceExtra(key,raw[key]);
+      for(const key of ['curve1','curve2'])if(family==='ruled'&&raw.parameters?.[key])e.parameters[key]=validateCurvePoints(raw.parameters[key]);
     }
     e.rotationEuler = Array.isArray(raw.rotationEuler) && raw.rotationEuler.length === 3 ? raw.rotationEuler.map(Number) : [0, THREE.MathUtils.degToRad(Number(raw.rotation || 0)), 0];
     e.scale = Array.isArray(raw.scale) && raw.scale.length === 3 ? raw.scale.map(Number) : [1, 1, 1];
@@ -124,35 +185,46 @@ function freeformGeometry(e) {
   geometry.setIndex(indices); geometry.computeVertexNormals();
   return geometry;
 }
-function geometryFor(e) {
+function geometryFor(e, isSelected=false) {
   if (e.type === 'wall') return boxGeometry(e.length, e.height, e.thickness);
   if (e.type === 'column') return boxGeometry(e.width, e.height, e.depth);
   if (e.type === 'freeform') return freeformGeometry(e);
+  if (e.type === 'engineSurface') return buildCurvedSurfaceMesh(e,isSelected);
   return boxGeometry(e.width, e.thickness, e.depth);
 }
 function makeMesh(e) {
-  const mesh = new THREE.Mesh(geometryFor(e), selectedId === e.id ? materials.selected : materials[e.type]);
+  const built=geometryFor(e,selectedId===e.id),mesh=built?.isObject3D?built:new THREE.Mesh(built,selectedId===e.id?materials.selected:materials[e.type]);
   mesh.position.set(e.x, e.y, e.z); mesh.rotation.set(...(e.rotationEuler || [0, THREE.MathUtils.degToRad(e.rotation || 0), 0])); mesh.scale.set(...(e.scale || [1, 1, 1]));
-  mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.elementId = e.id; modelGroup.add(mesh); return mesh;
+  mesh.traverse(object=>{object.userData.elementId=e.id;object.castShadow=true;object.receiveShadow=true;});mesh.userData.elementId=e.id;modelGroup.add(mesh);return mesh;
 }
 function esc(value) { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function label(e) { return ({ wall: 'SEGMENT', column: 'NODE', floor: 'SURFACE', freeform: 'FREEFORM' })[e.type]; }
+function label(e) { return ({ wall: 'SEGMENT', column: 'NODE', floor: 'SURFACE', freeform: 'FREEFORM', engineSurface: (e.surface_type||'curved').replace(/_/g,' ').toUpperCase() })[e.type]; }
 function estimatedVolume(e) {
   if (e.type === 'wall') return e.length * e.height * e.thickness;
   if (e.type === 'column') return e.width * e.depth * e.height;
   if (e.type === 'floor') return e.width * e.depth * e.thickness;
   return 0; // A freeform surface has no implied thickness or solid volume.
 }
-function objectSegmentCount(e) { return e.type === 'freeform' ? Math.max(2,Math.min(48,e.tessellation)) ** 2 * 2 : 1; }
+function objectSegmentCount(e) { return e.type === 'freeform' ? Math.max(2,Math.min(48,e.tessellation)) ** 2 * 2 : e.type==='engineSurface'?Number(e.parameters?.segments_u||e.parameters?.segments_along||24)*Number(e.parameters?.segments_v||e.parameters?.segments_curve||20)*2:1; }
 function refreshPolywaveRecords() {
-  project.polywaveRecords=project.elements.filter(e=>e.type==='freeform').map(e=>encodeGraphDiffusionVectorField({recordId:`surface:${e.id}`,controlPoints:e.controlPoints}));
+  project.polywaveRecords=project.elements.filter(e=>['freeform','engineSurface'].includes(e.type)).map(e=>{
+    if(e.type==='freeform')return encodeGraphDiffusionVectorField({recordId:`surface:${e.id}`,controlPoints:e.controlPoints});
+    const object=modelGroup.children.find(item=>item.userData.elementId===e.id),surface=object?.children?.find(item=>item.isMesh&&item.geometry?.getAttribute('position'));if(!surface)return null;
+    const positions=surface.geometry.getAttribute('position'),controlPoints=Array.from({length:positions.count},(_,i)=>[positions.getX(i),positions.getY(i),positions.getZ(i)]),index=surface.geometry.index,edges=[];
+    if(index)for(let i=0;i<index.count;i+=3){const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);edges.push([a,b],[b,c],[c,a]);}
+    return encodeGraphDiffusionVectorField({recordId:`surface:${e.id}`,controlPoints,edges,supportKind:'surface-mesh-vertex-graph',source:'Atlantist curved-surfaces engine'});
+  }).filter(Boolean);
   const count=project.polywaveRecords.length;
   $('pim-status').textContent=`TPS-PIM-001 · ${count} vector field${count===1?'':'s'}`;
+}
+function clearModelMeshes() {
+  modelGroup.traverse(object=>{if(object.isMesh&&object.geometry)object.geometry.dispose();});
+  modelGroup.clear();
 }
 function render() {
   transform.detach();
   document.querySelectorAll('[data-transform]').forEach(button=>button.disabled=!selectedId);
-  modelGroup.clear(); project.elements.forEach(makeMesh);
+  clearModelMeshes(); project.elements.forEach(makeMesh);
   const selectedMesh = modelGroup.children.find(mesh => mesh.userData.elementId === selectedId);
   if (selectedMesh) transform.attach(selectedMesh);
   refreshPolywaveRecords();
@@ -163,11 +235,11 @@ function render() {
 }
 function renderTree() {
   $('tree-count').textContent = `${project.elements.length} OBJECTS`;
-  $('element-list').innerHTML = project.elements.length ? project.elements.map(e => `<button class="tree-item ${e.id === selectedId ? 'selected' : ''}" data-id="${esc(e.id)}"><span class="tree-symbol">${({wall:'/',column:'◈',floor:'▱',freeform:'◇'})[e.type]}</span><span>${esc(e.name)}</span><small>${label(e)}</small></button>`).join('') : '<div class="tree-empty">No geometry yet</div>';
+  $('element-list').innerHTML = project.elements.length ? project.elements.map(e => `<button class="tree-item ${e.id === selectedId ? 'selected' : ''}" data-id="${esc(e.id)}"><span class="tree-symbol">${({wall:'/',column:'◈',floor:'▱',freeform:'◇',engineSurface:'⌁'})[e.type]}</span><span>${esc(e.name)}</span><small>${label(e)}</small></button>`).join('') : '<div class="tree-empty">No geometry yet</div>';
   $('element-list').querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => select(el.dataset.id)));
 }
 function paramsFor(e) {
-  const dims = e.type === 'wall' ? [['length','Length (m)'],['height','Height (m)'],['thickness','Thickness (m)']] : e.type === 'column' ? [['width','Width (m)'],['depth','Depth (m)'],['height','Height (m)']] : e.type === 'floor' ? [['width','Width (m)'],['depth','Depth (m)'],['thickness','Thickness (m)']] : [['width','Width (m)'],['depth','Depth (m)'],['tessellation','Surface resolution']];
+  const dims = e.type === 'wall' ? [['length','Length (m)'],['height','Height (m)'],['thickness','Thickness (m)']] : e.type === 'column' ? [['width','Width (m)'],['depth','Depth (m)'],['height','Height (m)']] : e.type === 'floor' ? [['width','Width (m)'],['depth','Depth (m)'],['thickness','Thickness (m)']] : e.type === 'freeform' ? [['width','Width (m)'],['depth','Depth (m)'],['tessellation','Surface resolution']] : [];
   return [['name','Object name','text'], ...dims.map(([k,l]) => [k,l,'number']), ['x','Position X (m)','number'], ['y','Elevation / centre (m)','number'], ['z','Position Z (m)','number'], ['rotation','Rotation (°)','number']];
 }
 function renderProperties() {
@@ -177,7 +249,8 @@ function renderProperties() {
   if (!e) { $('properties').className = 'properties-empty'; $('properties').textContent = 'Select an object to edit its parameters.'; return; }
   const fields = paramsFor(e);
   $('properties').className = '';
-  $('properties').innerHTML = `<div class="prop-grid">${fields.map(([key, title, type='number']) => `<label class="field ${key === 'name' ? 'prop-wide' : ''}">${title}<input data-prop="${key}" type="${type}" ${type === 'number' ? `step="${['segments','waveCount','tessellation'].includes(key) ? '1' : '.05'}"` : ''} value="${esc(e[key] ?? 0)}"></label>`).join('')}</div>${e.type === 'freeform' ? `<div class="control-points"><div class="panel-heading"><span>CONTROL POINTS · HEIGHT</span><span class="panel-kicker">METRES</span></div>${e.controlPoints.map((p,i)=>`<label class="point-field">P${String(i+1).padStart(2,'0')}<input data-point="${i}" type="number" step=".05" value="${Number(p[1]).toFixed(2)}" aria-label="Control point ${i+1} height"></label>`).join('')}</div><div class="adaptive-summary">Bilinear control lattice · ${objectSegmentCount(e)} tessellated faces</div><div class="pim-summary" id="pim-summary"></div>` : ''}<button class="delete-btn" id="delete-element">Remove object</button>`;
+  const engineFields=e.type==='engineSurface'?`<div class="engine-fields"><label class="field prop-wide">Atlantist surface engine<select data-surface-family>${surfaceFamilies.map(f=>`<option value="${f}" ${e.surface_type===f?'selected':''}>${f.replace(/_/g,' ')}</option>`).join('')}</select></label>${Object.entries(e.parameters).filter(([,v])=>typeof v==='number').map(([key,value])=>`<label class="field">${key.replaceAll('_',' ')}<input data-surface-param="${esc(key)}" type="number" step="${key.startsWith('segments_')||key.startsWith('degree_')?'1':'.05'}" value="${esc(value)}"></label>`).join('')}<details class="surface-json"><summary>Control curves and sections</summary>${Object.keys(defaultSurfaceExtras(e.surface_type)).map(key=>`<label class="field">${key.replaceAll('_',' ')}<textarea data-surface-extra="${key}" rows="5" spellcheck="false">${esc(JSON.stringify(e[key],null,2))}</textarea></label>`).join('')}${e.surface_type==='ruled'?['curve1','curve2'].map(key=>`<label class="field">${key}<textarea data-ruled-curve="${key}" rows="5" spellcheck="false">${esc(JSON.stringify(e.parameters[key],null,2))}</textarea></label>`).join(''):''}</details></div><div class="pim-summary">Atlantist curved-surfaces engine · sampled mesh graph · TPS-PIM-001 record</div>`:'';
+  $('properties').innerHTML = `<div class="prop-grid">${fields.map(([key, title, type='number']) => `<label class="field ${key === 'name' ? 'prop-wide' : ''}">${title}<input data-prop="${key}" type="${type}" ${type === 'number' ? `step="${['segments','waveCount','tessellation'].includes(key) ? '1' : '.05'}"` : ''} value="${esc(e[key] ?? 0)}"></label>`).join('')}</div>${engineFields}${e.type === 'freeform' ? `<div class="control-points"><div class="panel-heading"><span>CONTROL POINTS · HEIGHT</span><span class="panel-kicker">METRES</span></div>${e.controlPoints.map((p,i)=>`<label class="point-field">P${String(i+1).padStart(2,'0')}<input data-point="${i}" type="number" step=".05" value="${Number(p[1]).toFixed(2)}" aria-label="Control point ${i+1} height"></label>`).join('')}</div><div class="adaptive-summary">Bilinear control lattice · ${objectSegmentCount(e)} tessellated faces</div><div class="pim-summary" id="pim-summary"></div>` : ''}<button class="delete-btn" id="delete-element">Remove object</button>`;
   $('properties').querySelectorAll('[data-prop]').forEach(input => input.addEventListener('change', () => {
     const key = input.dataset.prop;
     let value = input.type === 'number' ? Number(input.value) : input.value;
@@ -197,6 +270,10 @@ function renderProperties() {
     const value=Number(input.value); if(!Number.isFinite(value)||Math.abs(value)>10000){notify('Control point height must be finite and within 10,000 m');return;}
     e.controlPoints[Number(input.dataset.point)][1]=value; render(); save();
   }));
+  $('properties').querySelector('[data-surface-family]')?.addEventListener('change',event=>{resetSurfaceFamily(e,event.target.value);render();save();});
+  $('properties').querySelectorAll('[data-surface-param]').forEach(input=>input.addEventListener('change',()=>{try{e.parameters[input.dataset.surfaceParam]=validateSurfaceParameter(input.dataset.surfaceParam,input.value);render();save();}catch(error){notify(error.message);input.focus();}}));
+  $('properties').querySelectorAll('[data-surface-extra]').forEach(input=>input.addEventListener('change',()=>{try{e[input.dataset.surfaceExtra]=validateSurfaceExtra(input.dataset.surfaceExtra,JSON.parse(input.value));render();save();}catch(error){notify(error.message);input.focus();}}));
+  $('properties').querySelectorAll('[data-ruled-curve]').forEach(input=>input.addEventListener('change',()=>{try{e.parameters[input.dataset.ruledCurve]=validateCurvePoints(JSON.parse(input.value));render();save();}catch(error){notify(error.message);input.focus();}}));
   const pimSummary=$('pim-summary'); if(pimSummary&&project.polywaveRecords){const record=project.polywaveRecords.find(r=>r.record_id===`surface:${e.id}`);pimSummary.textContent=record?`TPS-PIM-001 · vector rank 1 · ${record.support.node_count} support points · graph diffusion · ${record.quality.relative_reconstruction_error.toExponential(1)} reconstruction error`:'';}
   $('delete-element').addEventListener('click', () => { project.elements = project.elements.filter(x => x.id !== selectedId); selectedId = null; render(); save(); });
 }
@@ -209,11 +286,12 @@ function renderMetrics() {
 }
 function renderGraph() {
   const records = project.polywaveRecords || [], polyCount = records.length;
-  const record = records[0];
+  const record = records.find(r=>r.record_id===`surface:${selectedId}`)||records[0];
   $('graph-segments').textContent = polyCount ? `${polyCount} field graph${polyCount===1?'':'s'} · ${records.reduce((n,r)=>n+r.support.node_count,0)} support points` : 'No support graph';
   $('graph-output').textContent = 'Graph diffusion pyramid';
   $('graph-reconstruction').textContent = polyCount ? `${polyCount} vector field${polyCount===1?'':'s'} · lossless reconstruction` : 'No decomposed fields';
-  $('pim-graph').innerHTML = record ? `<svg viewBox="0 0 100 100" aria-label="${record.support.node_count} control points linked by ${record.relationships.length} adjacency relationships">${record.relationships.map(edge=>{const a=record.support.nodes.find(node=>node.id===edge.from),b=record.support.nodes.find(node=>node.id===edge.to);return `<line x1="${12+a.column*25.3}" y1="${12+a.row*25.3}" x2="${12+b.column*25.3}" y2="${12+b.row*25.3}"/>`;}).join('')}${record.support.nodes.map(node=>`<circle cx="${12+node.column*25.3}" cy="${12+node.row*25.3}" r="5"><title>Control point ${node.index+1}</title></circle>`).join('')}</svg><small>16 local position vectors · ${record.relationships.length} undirected lattice edges</small>` : '<div class="graph-empty">Add a freeform surface to inspect its control-point graph.</div>';
+  const nodes=record?.support.nodes||[],stride=Math.max(1,Math.ceil(nodes.length/256)),shown=nodes.filter((node,index)=>index%stride===0||index===nodes.length-1),columns=Math.max(...nodes.map(n=>n.column||0))+1,rows=Math.max(...nodes.map(n=>n.row||0))+1,positions=new Map(nodes.map(node=>[node.id,{x:10+(columns===1?0:node.column*80/(columns-1)),y:10+(rows===1?0:node.row*80/(rows-1))}]));
+  $('pim-graph').innerHTML = record ? `<svg viewBox="0 0 100 100" aria-label="${record.support.node_count} support vertices linked by mesh or lattice edges">${record.relationships.map(edge=>{const a=positions.get(edge.from),b=positions.get(edge.to);return a&&b?`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`:'';}).join('')}${shown.map(node=>{const p=positions.get(node.id);return `<circle cx="${p.x}" cy="${p.y}" r="${shown.length>64?1.7:3.5}"><title>Support vertex ${node.index+1}</title></circle>`;}).join('')}</svg><small>${shown.length===nodes.length?nodes.length:`Showing ${shown.length} of ${nodes.length}`} local position vectors · ${record.relationships.length} graph edges · ${record.quality.relative_reconstruction_error.toExponential(1)} reconstruction error</small>` : '<div class="graph-empty">Add a freeform or engine surface to inspect its support graph.</div>';
   const fields = [
     ['windSpeed','Wind speed (m/s)'],['snowLoad','Snow load (kPa)'],['seismic','Seismic input (g)'],['soilCapacity','Allowable soil bearing (kPa)'],
   ];
@@ -238,10 +316,14 @@ function renderContext() {
   $('stability-check').textContent = supplied === 4 ? 'Engineering analysis required' : 'Insufficient inputs';
 }
 function svgEscape(value) { return esc(value); }
+function planFootprint(e) {
+  if(e.type!=='engineSurface')return {width:e.type==='wall'?e.length:e.width,depth:e.type==='column'?e.depth:e.type==='wall'?e.thickness:e.depth};
+  const params=e.parameters||{},radius=Number(params.radius_a||params.a||4);
+  return {width:Number(params.span||params.width||radius*2),depth:Number(params.width||params.b&&params.b*2||radius*2)};
+}
 function planSvg() {
   const W = 1000, H = 700, pad = 90, coords = project.elements.flatMap(e => {
-    const w = e.type === 'wall' ? e.length : e.width;
-    const d = e.type === 'column' ? e.depth : e.type === 'wall' ? e.thickness : e.depth;
+    const {width:w,depth:d}=planFootprint(e);
     return [[e.x - w/2, e.z - d/2],[e.x + w/2,e.z + d/2]];
   });
   const minX = coords.length ? Math.min(...coords.map(p=>p[0])) : -4, maxX = coords.length ? Math.max(...coords.map(p=>p[0])) : 4;
@@ -249,9 +331,8 @@ function planSvg() {
   const scale = Math.min((W - 2*pad) / Math.max(maxX-minX,1), (H - 2*pad) / Math.max(maxZ-minZ,1));
   const px = x => pad + (x-minX)*scale, py = z => H-pad-(z-minZ)*scale;
   const shapes = project.elements.map(e => {
-    const width = e.type === 'wall' ? e.length : e.width;
-    const depth = e.type === 'column' ? e.depth : e.type === 'wall' ? e.thickness : e.depth;
-    const color = ({wall:'#455d78',column:'#4ca8bc',floor:'#8091aa',freeform:'#558ba1'})[e.type];
+    const {width,depth}=planFootprint(e);
+    const color = ({wall:'#455d78',column:'#4ca8bc',floor:'#8091aa',freeform:'#558ba1',engineSurface:'#d18b62'})[e.type];
     const x = px(e.x-width/2), y=py(e.z+depth/2), w=width*scale, h=depth*scale;
     return `<rect x="${x}" y="${y}" width="${Math.max(w,5)}" height="${Math.max(h,5)}" fill="${color}" stroke="#d1e4f6" stroke-width="1.5" transform="rotate(${-e.rotation||0} ${px(e.x)} ${py(e.z)})"><title>${svgEscape(e.name)} · ${label(e)}</title></rect>`;
   }).join('');
@@ -281,13 +362,14 @@ function addElement(type, at = {x:0,z:0}) {
   if (type === 'wall') { e.x = at.x ?? 0; e.z = at.z ?? n*1.2; }
   if (type === 'column') { e.x = (n%3-1)*2; e.z = (Math.floor(n/3)-.5)*2; }
   if (type === 'floor') e.y = .12 + project.elements.filter(x => x.type === 'floor').length*.25;
-  if (type === 'freeform') { e.x=at.x??0; e.z=at.z??0; }
+  if (type === 'freeform'||type==='engineSurface') { e.x=at.x??0; e.z=at.z??0; }
   project.elements.push(e); selectedId=e.id; render(); save();
 }
 function sample() {
   project.elements = [
     {id:makeId(),...defaults('floor'),name:'Shared base plane',width:9,depth:7,x:0,y:.12,z:0},
     {id:makeId(),...defaults('freeform'),name:'Freeform canopy',width:9,depth:6,controlPoints:makeControlGrid(9,6),x:0,y:3.4,z:0},
+    {id:makeId(),...defaults('engineSurface'),name:'Atlantist NURBS surface',surface_type:'nurbs',parameters:surfaceDefaults('nurbs'),...defaultSurfaceExtras('nurbs'),x:12,y:2.5,z:0},
     {id:makeId(),...defaults('wall'),name:'North segment',length:8,height:3,thickness:.22,x:0,y:1.62,z:-3},
     {id:makeId(),...defaults('wall'),name:'South segment',length:8,height:3,thickness:.22,x:0,y:1.62,z:3},
     {id:makeId(),...defaults('column'),name:'Support node A',x:-3,y:1.6,z:-2},
@@ -296,7 +378,7 @@ function sample() {
     {id:makeId(),...defaults('column'),name:'Support node D',x:3,y:1.6,z:2},
   ];
   const canopy=project.elements.find(e=>e.type==='freeform'); canopy.controlPoints[5][1]=.45; canopy.controlPoints[6][1]=.2; canopy.controlPoints[9][1]=-.18; canopy.controlPoints[10][1]=.32;
-  selectedId=null; render(); save(); fitView(); notify('Sample concept loaded · add site assumptions in Graph');
+  selectedId=null; render(); save(); fitView(); notify('Sample loaded · freeform and Atlantist engine surfaces');
 }
 function fitView() {
   const box = new THREE.Box3().setFromObject(modelGroup);
@@ -317,7 +399,7 @@ function pointerToCanvas(event) {
 }
 canvas.addEventListener('pointerdown', event => {
   if(activeTool!=='select')return; pointerToCanvas(event);
-  const hits=raycaster.intersectObjects(modelGroup.children,false); if(hits.length)select(hits[0].object.userData.elementId);else select(null);
+  const hits=raycaster.intersectObjects(modelGroup.children,true); if(hits.length)select(hits[0].object.userData.elementId);else select(null);
 });
 canvas.addEventListener('click', event => {
   if(activeTool==='select')return; pointerToCanvas(event);
@@ -327,7 +409,7 @@ canvas.addEventListener('click', event => {
 });
 function setTool(tool) {
   activeTool=tool; document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));
-  $('tool-hint').textContent=tool==='select'?'Select geometry · use Move/Rotate/Scale · drag empty space to orbit':`Click the ground plane to place a ${({wall:'segment',column:'support node',floor:'surface',freeform:'freeform surface'})[tool]}`;
+  $('tool-hint').textContent=tool==='select'?'Select geometry · use Move/Rotate/Scale · drag empty space to orbit':`Click the ground plane to place a ${({wall:'segment',column:'support node',floor:'surface',freeform:'freeform surface',engineSurface:'Atlantist engine surface'})[tool]}`;
 }
 document.querySelectorAll('[data-tool]').forEach(btn=>btn.addEventListener('click',()=>setTool(btn.dataset.tool)));
 document.querySelectorAll('[data-transform]').forEach(btn=>btn.addEventListener('click',()=>setTransformMode(btn.dataset.transform)));
@@ -339,7 +421,7 @@ function setMode(mode) {
   activeMode=mode; document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
   $('graph-section').hidden=mode!=='graph'; $('sheets-section').hidden=mode!=='sheets'; $('wallt-section').hidden=mode!=='wallt'; $('context-section').hidden=mode==='wallt';
   $('inspector-title').textContent=mode==='graph'?'OBJECT PARAMETERS':mode==='sheets'?'SHEET DATA':mode==='wallt'?'MODEL CONTEXT':'INSPECTOR';
-  $('view-title').textContent=({model:'MODEL SPACE',graph:'PARAMETER GRAPH',sheets:'SHEET PREVIEW',wallt:'DESIGN ASSIST'})[mode];
+  $('view-title').textContent=({model:'MODEL SPACE',graph:'FIELD RELATIONS',sheets:'SHEET PREVIEW',wallt:'AI ASSIST STATUS'})[mode];
   $('view-subtitle').textContent=({model:'Editable geometry · metres',graph:'Fields and relations from the shared model',sheets:'Derived from the current model revision',wallt:'Optional provider status · command line below'})[mode];
   $('sheet-overlay').hidden=mode!=='sheets'; $('model-canvas').classList.toggle('canvas-muted',mode==='sheets');
   if(mode==='wallt') checkProvider();
@@ -370,9 +452,11 @@ function localProposal(prompt) {
     const depth=number(/(?:wide|width)\s*(?:of\s*)?(\d+(?:\.\d+)?)/,5),e={id:makeId(),...defaults('freeform'),width:size,depth,controlPoints:makeControlGrid(size,depth),x:project.elements.length%3*2,y:2.5,z:0};
     return {element:e,summary:`Proposed a ${e.width} × ${e.depth} m freeform surface with 16 editable control points. Its positions will also be encoded as a TPS-PIM-001 vector field over a control-lattice graph. No structural sizing is implied.`};
   }
+  const engineMatch=text.match(/\b(hyperboloid|elliptic paraboloid|hyperbolic paraboloid|paraboloid|ruled surface|nurbs|nurbs surface|revolution|sweep|loft)\b/);
+  if(engineMatch){const phrase=engineMatch[1],family=phrase==='hyperboloid'?'hyperboloid_one':phrase==='elliptic paraboloid'?'paraboloid_elliptic':phrase==='hyperbolic paraboloid'?'paraboloid_hyperbolic':phrase==='paraboloid'?'paraboloid_elliptic':phrase.startsWith('ruled')?'ruled':phrase.startsWith('nurbs')?'nurbs':phrase;const e={id:makeId(),...defaults('engineSurface'),name:family.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),surface_type:family,parameters:surfaceDefaults(family),...defaultSurfaceExtras(family),x:project.elements.length%4*4,y:2.4,z:0};return {element:e,summary:`Proposed ${family.replace(/_/g,' ')} using Atlantist’s existing curved-surface geometry engine. Its numeric parameters and guide/control curves are editable in the inspector; the sampled vertex field is stored as a TPS-PIM-001 graph record. This does not assess structural performance.`};}
   const match=text.match(/(?:add|create|make)\s+(?:a\s+)?(wall|segment|column|node|floor|surface)/);
   if(match) { const type=/wall|segment/.test(match[1])?'wall':/column|node/.test(match[1])?'column':'floor', e={id:makeId(),...defaults(type)};if(type==='wall')e.length=size;if(type==='floor'){e.width=size;e.depth=number(/(?:wide|width)\s*(?:of\s*)?(\d+(?:\.\d+)?)/,5);}return {element:e,summary:`Proposed one ${label(e).toLowerCase()} (${type==='wall'?`${e.length} m long`:type==='floor'?`${e.width} × ${e.depth} m`:'current support-node defaults'}). Apply to add it; transforms and dimensions stay editable.`}; }
-  return {element:null,summary:'Try “add a 6 metre segment”, “add a support node”, “create a 7 by 5 metre surface”, or “create a freeform surface”. Select an object first to move it with a written command.'};
+  return {element:null,summary:'Try “add a 6 metre segment”, “add a support node”, “create a freeform surface”, or ask for a hyperbolic paraboloid, NURBS, ruled, sweep, loft, revolution, or hyperboloid surface. Select an object first for a written move.'};
 }
 function addWalltMessage(content,kind='assistant') { const msg=document.createElement('div');msg.className=`wallt-message ${kind}`;msg.textContent=content;$('wallt-thread').append(msg);$('wallt-thread').scrollTop=$('wallt-thread').scrollHeight; }
 function showProposal(proposal) {

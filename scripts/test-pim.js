@@ -20,7 +20,11 @@ assert.equal(record.decomposition.method,'graph-diffusion-pyramid');
 assert.ok(record.quality.relative_reconstruction_error < 1e-12);
 assert.deepEqual(reconstructGraphDiffusionVectorField(record).map(p=>p.map(v=>Number(v.toFixed(12)))),points.map(p=>p.map(v=>Number(v.toFixed(12)))));
 assert.throws(()=>encodeGraphDiffusionVectorField({recordId:'bad id',controlPoints:points}),/identifier/);
-assert.throws(()=>encodeGraphDiffusionVectorField({recordId:'surface:bad',controlPoints:points.slice(1)}),/16 finite/);
-console.log('PASS: TPS-PIM-001 vector graph encoding, 24-edge support, additive reconstruction, and input validation.');
+assert.throws(()=>encodeGraphDiffusionVectorField({recordId:'surface:bad',controlPoints:points.slice(1)}),/lattice or explicit support graph/);
+const meshRecord=encodeGraphDiffusionVectorField({recordId:'mesh:fixture_1',controlPoints:points.slice(0,4),edges:[[0,1],[1,2],[2,0],[2,3]],supportKind:'surface-mesh-vertex-graph'});
+assert.equal(meshRecord.support.kind,'surface-mesh-vertex-graph');
+assert.equal(meshRecord.relationships.length,4);
+assert.deepEqual(reconstructGraphDiffusionVectorField(meshRecord).map(p=>p.map(v=>Number(v.toFixed(12)))),points.slice(0,4).map(p=>p.map(v=>Number(v.toFixed(12)))));
+console.log('PASS: TPS-PIM-001 lattice and mesh-vector graphs, additive reconstruction, and input validation.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

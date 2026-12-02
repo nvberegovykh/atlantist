@@ -31,6 +31,7 @@
       <button class="tool" data-tool="column" title="Add a support node"><span>◈</span><small>Node</small></button>
       <button class="tool" data-tool="floor" title="Add a planar surface"><span>▱</span><small>Surface</small></button>
       <button class="tool" data-tool="freeform" title="Add an editable control-point surface"><span>◇</span><small>Freeform</small></button>
+      <button class="tool" data-tool="engineSurface" title="Add a surface from Atlantist's geometry engine"><span>⌁</span><small>Engine</small></button>
       <div class="rail-separator"></div>
       <button class="tool" id="fit-view" title="Frame model"><span>⌗</span><small>Frame</small></button>
       <button class="tool" id="reset-camera" title="Reset view"><span>◇</span><small>Orbit</small></button>
@@ -45,7 +46,7 @@
         <div id="command-feedback" class="command-feedback" role="status" aria-live="polite" hidden></div>
         <div class="viewport-hud"><span id="tool-hint">Select geometry · drag to orbit · scroll to zoom</span><span id="model-count">0 OBJECTS</span></div>
         <div class="view-cube"><span>TOP</span><b>N</b><span>3D</span></div>
-        <div id="empty-hint" class="empty-hint"><div class="empty-glyph">⌂</div><strong>Start with a building element</strong><p>Model from the command line or add a segment, support, or freeform surface.</p><button class="btn btn-primary" id="create-demo">Open sample model</button></div>
+        <div id="empty-hint" class="empty-hint"><div class="empty-glyph">⌂</div><strong>Start with a building element</strong><p>Model from the command line or add a segment, support, freeform, or engine surface.</p><button class="btn btn-primary" id="create-demo">Open sample model</button></div>
         <div id="sheet-overlay" class="sheet-overlay" hidden><div class="sheet-paper"><div class="sheet-grid"></div><div class="sheet-title"><span>ATLANTIST · CONCEPT SHEET</span><strong id="sheet-name">Untitled project</strong></div><div id="sheet-plan" class="sheet-plan"></div><div class="sheet-dimensions">MODEL PLAN · PROJECT UNITS: METRES · CONCEPT OUTPUT</div><div class="sheet-block"><span>MODEL OBJECTS</span><strong id="sheet-count">0</strong></div></div></div>
       </div>
       <footer class="statusbar"><span><i class="status-ok"></i> <span id="engine-status">Geometry engine ready</span></span><span id="selection-status">No selection</span><span id="environment-status">Environment not specified</span><span id="pim-status">TPS-PIM-001 · no field records</span><span class="status-right">Local project</span></footer>

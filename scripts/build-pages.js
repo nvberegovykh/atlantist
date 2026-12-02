@@ -15,6 +15,7 @@ const sources = {
   css: path.join(root, 'public', 'css', 'browser-studio.css'),
   js: path.join(root, 'public', 'js', 'browser-studio.js'),
   pim: path.join(root, 'public', 'js', 'pim-codec.mjs'),
+  geometry: path.join(root, 'public', 'js', 'curved-surfaces.js'),
 };
 
 for (const [label, file] of Object.entries(sources)) {
@@ -30,7 +31,9 @@ fs.mkdirSync(path.join(output, 'js'), { recursive: true });
 let html = fs.readFileSync(sources.html, 'utf8');
 const js = fs.readFileSync(sources.js, 'utf8');
 const pim = fs.readFileSync(sources.pim, 'utf8');
+const geometry = fs.readFileSync(sources.geometry, 'utf8');
 const css = fs.readFileSync(sources.css, 'utf8');
+const auditedGeometry = geometry.replace(/\/\*[\s\S]*?\*\//g, '');
 
 html = html
   .replace('href="/css/browser-studio.css"', 'href="./css/browser-studio.css"')
@@ -78,7 +81,7 @@ const forbidden = [
 ];
 
 for (const [pattern, label] of forbidden) {
-  if (pattern.test(html) || pattern.test(auditedJs) || pattern.test(css) || pattern.test(pim)) {
+  if (pattern.test(html) || pattern.test(auditedJs) || pattern.test(css) || pattern.test(pim) || pattern.test(auditedGeometry)) {
     throw new Error(`Pages artifact rejected: found forbidden ${label} marker.`);
   }
 }
@@ -87,11 +90,12 @@ fs.writeFileSync(path.join(output, 'index.html'), html);
 fs.writeFileSync(path.join(output, 'css', 'browser-studio.css'), css);
 fs.writeFileSync(path.join(output, 'js', 'browser-studio.js'), js);
 fs.writeFileSync(path.join(output, 'js', 'pim-codec.mjs'), pim);
+fs.writeFileSync(path.join(output, 'js', 'curved-surfaces.js'), geometry);
 fs.writeFileSync(
   path.join(output, 'README.txt'),
-  'Atlantist Information Model Workspace. Models and TPS-PIM-001 control-field records are stored in this browser and can be exported as project JSON or a concept SVG sheet. GitHub Pages has local modeling commands; live Wallt requires the server-hosted app and its server-managed provider configuration. Concept geometry and environment inputs are not structural validation.\n'
+  'Atlantist Information Model Workspace. Models and TPS-PIM-001 surface-field records are stored in this browser and can be exported as project JSON or a concept SVG sheet. GitHub Pages has local modeling commands; live Wallt requires the server-hosted app and its server-managed provider configuration. Concept geometry and environment inputs are not structural validation.\n'
 );
 
 console.log('GitHub Pages artifact built: dist/');
-console.log('Included: index.html, css/browser-studio.css, js/browser-studio.js, js/pim-codec.mjs');
+console.log('Included: index.html, css/browser-studio.css, js/browser-studio.js, js/pim-codec.mjs, js/curved-surfaces.js');
 console.log('Excluded: server, database, credentials, billing, and collaboration services.');

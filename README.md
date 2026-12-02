@@ -49,8 +49,8 @@ See `.env.example` for the full list.
 
 ## Studio capabilities
 
-- **Adaptive geometry** — editable segments, supports, planar surfaces and 4 × 4 control-lattice freeform surfaces with move, rotate and scale gizmos
-- **Polywave information modeling** — TPS-PIM-001 vector records for control-point fields, with a graph-diffusion pyramid and reconstruction-quality measurement
+- **Adaptive geometry** — editable segments, supports, planar surfaces, 4 × 4 control-lattice freeform surfaces, and Atlantist hyperboloid/paraboloid/ruled/NURBS/revolution/sweep/loft surface engines with move, rotate and scale gizmos
+- **Polywave information modeling** — TPS-PIM-001 vector records for freeform control lattices and engine-generated surface meshes, with graph-diffusion pyramids and reconstruction-quality measurement
 - **Model relations** — live object/control-point graph view with project-level site assumptions
 - **Design assistance** — a persistent modeling command line with offline review-before-apply proposals; optional server Wallt advisory when a configured server is reachable
 - **Concept documentation** — sheet preview and SVG plan export from the active model

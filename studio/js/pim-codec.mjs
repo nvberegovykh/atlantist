@@ -1,4 +1,3 @@
-const NODE_COUNT = 16;
 const LEVELS = 3;
 
 function average(values, neighbors) {
@@ -37,21 +36,25 @@ export function reconstructGraphDiffusionVectorField(record) {
   return ids.map((_, node) => values.map(channel => channel[node]));
 }
 
-export function encodeGraphDiffusionVectorField({recordId, controlPoints, source = 'Atlantist'}) {
+export function encodeGraphDiffusionVectorField({recordId, controlPoints, edges, supportKind, dimensions, source = 'Atlantist'}) {
   if (typeof recordId !== 'string' || !/^[A-Za-z0-9:_-]{1,96}$/.test(recordId)) throw new TypeError('A stable Polywave record identifier is required');
-  if (!Array.isArray(controlPoints) || controlPoints.length !== NODE_COUNT ||
+  if (!Array.isArray(controlPoints) || controlPoints.length < 2 || controlPoints.length > 6000 ||
       controlPoints.some(point => !Array.isArray(point) || point.length !== 3 || point.some(value => !Number.isFinite(value)))) {
-    throw new TypeError('A freeform control field requires 16 finite 3D points');
+    throw new TypeError('A Polywave vector field requires 2–6,000 finite 3D support values');
   }
-  const neighbors = Array.from({length:NODE_COUNT}, () => []), relationships = [];
-  for (let row = 0; row < 4; row++) for (let column = 0; column < 4; column++) {
-    const index = row * 4 + column;
-    for (const next of [column < 3 ? index + 1 : -1, row < 3 ? index + 4 : -1]) {
-      if (next < 0) continue;
-      neighbors[index].push(next);
-      neighbors[next].push(index);
-      relationships.push({from:`${recordId}:p${index}`,to:`${recordId}:p${next}`,type:'adjacent'});
-    }
+  const nodeCount = controlPoints.length;
+  if (!edges && nodeCount !== 16) throw new TypeError('A 4 × 4 control lattice or explicit support graph is required');
+  const gridEdges=[];
+  if (!edges) for(let row=0;row<4;row++)for(let column=0;column<4;column++){
+    const index=row*4+column;
+    for(const next of [column<3?index+1:-1,row<3?index+4:-1])if(next>=0)gridEdges.push([index,next]);
+  }
+  const graphEdges=edges||gridEdges, neighbors=Array.from({length:nodeCount},()=>[]), relationships=[];
+  const seen=new Set();
+  for(const edge of graphEdges){
+    if(!Array.isArray(edge)||edge.length!==2||!Number.isInteger(edge[0])||!Number.isInteger(edge[1])||edge[0]<0||edge[1]<0||edge[0]>=nodeCount||edge[1]>=nodeCount||edge[0]===edge[1])throw new TypeError('Invalid Polywave support edge');
+    const [a,b]=edge[0]<edge[1]?edge:[edge[1],edge[0]],key=`${a}:${b}`;if(seen.has(key))continue;seen.add(key);
+    neighbors[a].push(b);neighbors[b].push(a);relationships.push({from:`${recordId}:p${a}`,to:`${recordId}:p${b}`,type:'adjacent'});
   }
   const channels = [0, 1, 2].map(component => controlPoints.map(point => point[component]));
   const details = channels.map(channel => {
@@ -75,7 +78,7 @@ export function encodeGraphDiffusionVectorField({recordId, controlPoints, source
     domain:'atlantist.surface.control-point-position',
     value_type:'vector',
     rank:1,
-    support:{kind:'rectangular-control-lattice',coordinate_frame:'object-local',node_count:NODE_COUNT,dimensions:[4,4],nodes:Array.from({length:NODE_COUNT},(_,index)=>({id:`${recordId}:p${index}`,index,row:Math.floor(index/4),column:index%4}))},
+    support:{kind:supportKind||(nodeCount===16?'rectangular-control-lattice':'mesh-vertex-graph'),coordinate_frame:'object-local',node_count:nodeCount,dimensions:dimensions||(nodeCount===16?[4,4]:[nodeCount]),nodes:Array.from({length:nodeCount},(_,index)=>({id:`${recordId}:p${index}`,index,row:Math.floor(index/Math.ceil(Math.sqrt(nodeCount))),column:index%Math.ceil(Math.sqrt(nodeCount))}))},
     decomposition:{method:'graph-diffusion-pyramid',levels:LEVELS,operator:'row-normalized-unweighted-neighbor-average',reconstruction:'sum(details)+coarse'},
     coefficients:{component_order:['x','y','z'],details,coarse},
     relationships,
@@ -84,7 +87,7 @@ export function encodeGraphDiffusionVectorField({recordId, controlPoints, source
   };
   const recovered = reconstructGraphDiffusionVectorField(record);
   let error = 0, norm = 0;
-  for (let node = 0; node < NODE_COUNT; node++) for (let component = 0; component < 3; component++) {
+  for (let node = 0; node < nodeCount; node++) for (let component = 0; component < 3; component++) {
     error += (recovered[node][component] - controlPoints[node][component]) ** 2;
     norm += controlPoints[node][component] ** 2;
   }
