@@ -13,7 +13,7 @@ This release keeps the existing branch-source deployment and places a static lan
 - `studio/css/browser-studio.css`: Studio styles
 - `studio/js/browser-studio.js`: browser-only runtime
 
-The Studio uses Three.js from jsDelivr, localStorage, and JSON import/export. It does not call the Atlantist API, database, Wallt service, or account systems. The preview is marked `noindex` until product scope and parity are reviewed.
+The Studio uses Three.js from jsDelivr, localStorage, and JSON import/export. It does not call the Atlantist API, database, Wallt service, or account systems. The preview is marked `noindex` until product scope and parity are reviewed. The root `_config.yml` explicitly excludes backend source, development tooling, environment examples, and dependency manifests from the Pages output while retaining only the landing page, Studio, and documentation.
 
 ## Deploy and rollback
 
