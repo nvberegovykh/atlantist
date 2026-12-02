@@ -25,7 +25,7 @@ const js = fs.readFileSync(path.join(dist, 'js', 'browser-studio.js'), 'utf8');
 for (const marker of ['id="model-canvas"', 'id="element-list"', 'id="properties"', 'id="export-project"']) {
   if (!html.includes(marker)) throw new Error(`Studio launch markup missing: ${marker}`);
 }
-for (const marker of ['./css/browser-studio.css', './js/browser-studio.js']) {
+for (const marker of ['./css/browser-studio.css', './js/browser-studio.js', 'href="./"']) {
   if (!html.includes(marker)) throw new Error(`Relative Pages asset reference missing: ${marker}`);
 }
 for (const marker of ['localStorage', 'import * as THREE', 'OrbitControls']) {
