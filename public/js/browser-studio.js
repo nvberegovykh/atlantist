@@ -46,6 +46,25 @@ function defaults(type){
  if(type==='column') return {type,name:'Column',width:.35,depth:.35,height:3,x:0,y:1.5,z:0,rotation:0};
  return {type:'floor',name:'Floor slab',width:6,depth:5,thickness:.2,x:0,y:.1,z:0,rotation:0};
 }
+function parseProject(data){
+ if(!data||data.schema!=='atlantist-browser-project'||!Array.isArray(data.elements))throw Error('Not an Atlantist browser project');
+ if(data.elements.length>5000)throw Error('Project exceeds the 5,000 element preview limit');
+ const elements=data.elements.map(raw=>{
+  if(!raw||typeof raw!=='object'||!['wall','column','floor'].includes(raw.type))throw Error('Project contains an unsupported element');
+  const base=defaults(raw.type),e={...base};
+  e.id=typeof raw.id==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(raw.id)?raw.id:id();
+  e.name=typeof raw.name==='string'?raw.name.trim().slice(0,80)||base.name:base.name;
+  const keys=raw.type==='wall'?['length','height','thickness','x','y','z','rotation']:raw.type==='column'?['width','depth','height','x','y','z','rotation']:['width','depth','thickness','x','y','z','rotation'];
+  for(const key of keys){
+   const value=raw[key]===undefined?base[key]:Number(raw[key]);
+   if(!Number.isFinite(value)||Math.abs(value)>10000||(['length','height','thickness','width','depth'].includes(key)&&value<=0))throw Error('Project contains an invalid '+key+' value');
+   e[key]=value;
+  }
+  e.type=raw.type;
+  return e;
+ });
+ return {schema:'atlantist-browser-project',version:1,name:typeof data.name==='string'?data.name.trim().slice(0,80)||'Untitled building':'Untitled building',units:'m',elements};
+}
 function geometryFor(e){
  if(e.type==='wall') return new THREE.BoxGeometry(e.length,e.height,e.thickness);
  if(e.type==='column') return new THREE.BoxGeometry(e.width,e.height,e.depth);
@@ -66,7 +85,7 @@ function rebuild(){
 }
 function renderTree(){
  $('tree-count').textContent=project.elements.length+' ITEMS';
- $('element-list').innerHTML=project.elements.length?project.elements.map(e=>'<div class="tree-item '+(e.id===selectedId?'selected':'')+'" data-id="'+e.id+'"><span class="tree-symbol">'+(e.type==='wall'?'W':e.type==='column'?'C':'F')+'</span><span>'+escapeHtml(e.name)+'</span><small>'+e.type.toUpperCase()+'</small></div>').join(''):'<div class="tree-empty">No elements yet</div>';
+ $('element-list').innerHTML=project.elements.length?project.elements.map(e=>'<div class="tree-item '+(e.id===selectedId?'selected':'')+'" data-id="'+escapeAttr(e.id)+'"><span class="tree-symbol">'+(e.type==='wall'?'W':e.type==='column'?'C':'F')+'</span><span>'+escapeHtml(e.name)+'</span><small>'+e.type.toUpperCase()+'</small></div>').join(''):'<div class="tree-empty">No elements yet</div>';
  $('element-list').querySelectorAll('[data-id]').forEach(el=>el.addEventListener('click',()=>select(el.dataset.id)));
 }
 function renderProperties(){
@@ -134,8 +153,8 @@ $('toggle-grid').addEventListener('click',e=>{grid.visible=!grid.visible;e.curre
 $('toggle-axes').addEventListener('click',e=>{axes.visible=!axes.visible;e.currentTarget.setAttribute('aria-pressed',String(axes.visible));e.currentTarget.innerHTML='Axes <b>'+(axes.visible?'ON':'OFF')+'</b>'});
 $('export-project').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(project,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=(project.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')||'atlantist-project')+'.json';a.click();URL.revokeObjectURL(url);notify('Project exported as JSON')});
 $('import-project').addEventListener('click',()=>$('file-input').click());
-$('file-input').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const parsed=JSON.parse(await file.text());if(parsed.schema!=='atlantist-browser-project'||!Array.isArray(parsed.elements))throw Error('Not an Atlantist browser project');project={...parsed,elements:parsed.elements.map(x=>({...x,id:x.id||id()}))};selectedId=null;rebuild();save();fitView();notify('Project imported')}catch(err){notify('Import failed: '+err.message)}e.target.value=''});
+$('file-input').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const parsed=JSON.parse(await file.text());project=parseProject(parsed);selectedId=null;rebuild();save();fitView();notify('Project imported')}catch(err){notify('Import failed: '+err.message)}e.target.value=''});
 window.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;if(e.key.toLowerCase()==='v'){activeTool='select';document.querySelector('[data-tool="select"]').click()}if(e.key==='Delete'&&selectedId){project.elements=project.elements.filter(x=>x.id!==selectedId);selectedId=null;rebuild();save()}});
-try{const saved=localStorage.getItem(STORAGE_KEY);if(saved){const parsed=JSON.parse(saved);if(parsed.schema==='atlantist-browser-project'&&Array.isArray(parsed.elements))project=parsed}}catch(e){console.warn('Local project could not be restored',e)}
+try{const saved=localStorage.getItem(STORAGE_KEY);if(saved){const parsed=JSON.parse(saved);project=parseProject(parsed)}}catch(e){console.warn('Local project could not be restored',e)}
 rebuild();if(project.elements.length)fitView();else $('empty-hint').style.display='block';
 window.addEventListener('beforeunload',save);
