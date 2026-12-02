@@ -1,0 +1,54 @@
+# Publish only the static product preview and its public documentation.
+# The source repository remains public, but server code and development tooling
+# are not copied into the GitHub Pages artifact.
+exclude:
+  - .github
+  - brand
+  - config
+  - data
+  - db
+  - jobs
+  - lib
+  - migrations
+  - public
+  - routes
+  - scripts
+  - services
+  - tests
+  - views
+  - .env.example
+  - .eslintrc.json
+  - .gitignore
+  - .npmrc
+  - .nvmrc
+  - .prettierrc.json
+  - .wallt-scan-sentinel
+  - CLAUDE.md
+  - CONTRIBUTING.md
+  - DCO
+  - LICENSE
+  - README.md
+  - SECURITY.md
+  - audit.mjs
+  - capture-screenshots.js
+  - find-pages.js
+  - find-unguarded.js
+  - fix-docs.js
+  - g9.patch
+  - get-image.js
+  - get-image.mjs
+  - migrate.js
+  - package-lock.json
+  - package.json
+  - playwright.config.js
+  - polsia.toml
+  - render.yaml
+  - screenshot-all-features.js
+  - server.js
+  - verify-all-features.js
+  - verify-api-probe.js
+  - verify-legal-engine.js
+  - verify-rect.js
+  - verify-with-sapiom.js
+  - verify.js
+  - visual-test-runner.js
