@@ -9,7 +9,7 @@ The standalone `/browser-studio.html` route is a static, browser-native BIM sand
 - Editable dimensions, placement, rotation, and names
 - Model tree, selection, element deletion, and basic quantity/volume summary
 - Local autosave using browser localStorage
-- JSON project import/export
+- JSON project import/export with schema, element-type, numeric-range, identifier, and 5,000-element validation on import and local restore
 - Sample building for immediate exploration
 
 ## Architecture boundaries
