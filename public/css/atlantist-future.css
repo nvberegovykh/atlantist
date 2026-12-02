@@ -238,3 +238,57 @@ input, select, textarea {
   border-color: rgba(101, 216, 255, .55);
   box-shadow: 0 12px 32px rgba(0,0,0,.24), 0 0 24px rgba(62, 155, 222, .12);
 }
+
+
+/* Alphawave-inspired reference translation — original Atlantist styling.
+   Geometric connectivity, restrained signal lighting, and clear hierarchy. */
+:root {
+  --atl-future-violet: #9a8cff;
+  --atl-future-magenta: #d56bff;
+  --atl-future-surface: rgba(10, 24, 39, .88);
+}
+body:has(.hero), body:has(.hero-section), body:has(.landing-hero) {
+  background-image:
+    radial-gradient(ellipse at 82% 12%, rgba(92, 104, 255, .10), transparent 34%),
+    radial-gradient(ellipse at 12% 36%, rgba(50, 190, 224, .08), transparent 42%),
+    linear-gradient(rgba(104, 179, 226, .028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(104, 179, 226, .028) 1px, transparent 1px);
+  background-size: auto, auto, 48px 48px, 48px 48px;
+}
+body:has(.hero) .hero::after, body:has(.hero-section) .hero-section::after,
+body:has(.landing-hero) .landing-hero::after {
+  content: "";
+  position: absolute;
+  width: min(34vw, 420px);
+  aspect-ratio: 1;
+  right: 4%;
+  top: 8%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .28;
+  background:
+    linear-gradient(30deg, transparent 48.8%, rgba(99,217,238,.32) 49.4%, rgba(99,217,238,.32) 50%, transparent 50.6%),
+    linear-gradient(150deg, transparent 48.8%, rgba(67,141,244,.28) 49.4%, rgba(67,141,244,.28) 50%, transparent 50.6%),
+    radial-gradient(circle at 50% 50%, transparent 0 26%, rgba(99,217,238,.34) 26.2% 26.5%, transparent 26.8% 44%, rgba(154,140,255,.26) 44.2% 44.5%, transparent 44.8%);
+  clip-path: polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);
+}
+body:has(.hero) .btn-primary, body:has(.hero-section) .btn-primary,
+body:has(.landing-hero) .btn-primary, body:has(.hero) .cta-primary {
+  background: linear-gradient(112deg, #246eb7 0%, #348dd0 56%, #5b9df1 100%);
+  border-color: rgba(128, 211, 244, .44);
+  box-shadow: 0 8px 28px rgba(39,130,211,.2), 0 0 24px rgba(99,217,238,.08), inset 0 1px rgba(255,255,255,.2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:has(.hero) .hero::after, body:has(.hero-section) .hero-section::after,
+  body:has(.landing-hero) .landing-hero::after {
+    animation: atl-network-breathe 9s ease-in-out infinite alternate;
+  }
+  @keyframes atl-network-breathe {
+    from { opacity: .18; transform: rotate(-3deg) scale(.98); }
+    to { opacity: .34; transform: rotate(3deg) scale(1.02); }
+  }
+}
+@media (max-width: 760px) {
+  body:has(.hero) .hero::after, body:has(.hero-section) .hero-section::after,
+  body:has(.landing-hero) .landing-hero::after { width: 48vw; right: -10%; top: 2%; opacity: .14; }
+}
