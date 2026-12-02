@@ -287,6 +287,11 @@
         Send Magic Link
       </button>
 
+      <button type="button" id="guest-btn" onclick="continueAsGuest()" style="width:100%;margin-top:10px;padding:12px 20px;background:transparent;border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#d4e1ee;font:600 14px 'DM Sans',system-ui,sans-serif;cursor:pointer">
+        Continue as guest — open workspace
+      </button>
+      <p style="font-size:11px;color:#8495aa;text-align:center;line-height:1.5;margin:9px 0 0">Guest projects are tied to this browser session. Create an account later to use email sign-in across devices.</p>
+
       <div class="login-divider"></div>
       <p class="login-footer">
         By signing in you agree to our
@@ -337,6 +342,39 @@
       const el = document.getElementById('login-error');
       el.textContent = '';
       el.classList.remove('visible');
+    }
+
+    // Start an anonymous server-backed session. The server already supports
+    // /app?guest=1 and resolves the HttpOnly session_uuid cookie on API calls.
+    async function continueAsGuest() {
+      _clearError();
+      const btn = document.getElementById('guest-btn');
+      btn.disabled = true;
+      btn.textContent = 'Opening workspace…';
+      try {
+        let uuid = localStorage.getItem('atlantist_session_uuid');
+        if (!uuid) {
+          uuid = crypto.randomUUID
+            ? crypto.randomUUID()
+            : (Math.random().toString(36).slice(2) + Date.now());
+          localStorage.setItem('atlantist_session_uuid', uuid);
+        }
+        const resp = await fetch('/api/auth/init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ session_uuid: uuid })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(data.message || data.error || 'Guest session could not be initialized.');
+        }
+        window.location.replace('/app?guest=1');
+      } catch (err) {
+        _showError(err.message || 'Could not open a guest session. Please try again.');
+        btn.disabled = false;
+        btn.textContent = 'Continue as guest — open workspace';
+      }
     }
 
     // Send magic link

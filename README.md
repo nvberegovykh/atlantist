@@ -6,7 +6,7 @@ Browser-based Building Information Modeling platform. Engineers place walls, col
 
 ## Browser-only preview
 
-The deployed [Atlantist Browser Studio](./studio/) is a standalone client-side BIM sandbox. It runs without the Atlantist application server or database, stores projects in browser storage, and supports validated local JSON import/export. See [Browser-only Studio architecture](./docs/BROWSER_ONLY_STUDIO.md) and the [GitHub Pages deployment and rollback guide](./docs/GITHUB_PAGES_DEPLOYMENT.md). This is an independent preview; the full legacy workspace still contains server-backed workflows.
+The deployed [Atlantist Browser Studio](./studio/) is a standalone client-side BIM sandbox. It runs without the application server or database and supports local JSON import/export; it is not the full modeling environment. The [full Atlantist workspace](https://atlantist.cloud/app) contains the server-backed BIM editor, visual scripting graph, curved-surface tools, Wallt companion, structural and environmental analysis, and Design Book/sheet workflows (sign-in may be required). The [Unified Model workspace architecture](./docs/UNIFIED_MODEL_WORKSPACE.md) defines how these engines are to be connected without duplicating or replacing their validated solvers. The [zero-cost launch plan](./docs/ZERO_COST_LAUNCH.md) documents the free-tier hosting path, guest access, database migration safety and remaining account-level steps. See [Browser-only Studio architecture](./docs/BROWSER_ONLY_STUDIO.md) and the [GitHub Pages deployment and rollback guide](./docs/GITHUB_PAGES_DEPLOYMENT.md).
 
 ## Stack
 

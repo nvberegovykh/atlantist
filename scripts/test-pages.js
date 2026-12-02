@@ -22,7 +22,7 @@ for (const relative of required) {
 const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(dist, 'js', 'browser-studio.js'), 'utf8');
 
-for (const marker of ['id="model-canvas"', 'id="element-list"', 'id="properties"', 'id="export-project"']) {
+for (const marker of ['id="model-canvas"', 'id="element-list"', 'id="properties"', 'id="export-project"', 'href="https://atlantist.cloud/app"']) {
   if (!html.includes(marker)) throw new Error(`Studio launch markup missing: ${marker}`);
 }
 for (const marker of ['./css/browser-studio.css', './js/browser-studio.js', 'href="./"']) {
@@ -35,4 +35,4 @@ if (/\bfetch\s*\(|\/api\/|\bWebSocket\b|process\.env/i.test(js)) {
   throw new Error('Browser Studio export must not require an application API or server environment.');
 }
 
-console.log('PASS: GitHub Pages artifact structure and browser-only boundary checks.');
+console.log('PASS: GitHub Pages artifact structure, full-workspace entry point, and browser-only boundary checks.');

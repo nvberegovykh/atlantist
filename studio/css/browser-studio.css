@@ -51,3 +51,20 @@ button:focus-visible, input:focus-visible, a:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
+
+
+/* Full application entry point — visually distinct from local preview actions. */
+.full-workspace-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  background: linear-gradient(112deg, #235f9d, #317fba 58%, #4b91ed);
+  border-color: rgba(128,211,244,.55);
+  box-shadow: 0 5px 18px rgba(39,130,211,.18), inset 0 1px rgba(255,255,255,.14);
+}
+.full-workspace-link:hover { filter: brightness(1.12); }
+.capability-note a { color: #83dff0; text-decoration: underline; text-underline-offset: 2px; }
+@media(max-width:900px) { .full-workspace-link { display: none; } }
+@media(max-width:600px) { .top-actions .full-workspace-link { display: inline-flex; } }

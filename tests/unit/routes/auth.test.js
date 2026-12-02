@@ -5,33 +5,33 @@ const request = require('supertest');
 const express = require('express');
 
 // Mock dependencies
-jest.mock('../../db/users', () => ({
+jest.mock('../../../db/users', () => ({
   getUserByEmail: jest.fn(),
   upsertUser: jest.fn(),
   createAnonymousUser: jest.fn(),
   getUserBySessionUuid: jest.fn(),
   getUserById: jest.fn()
 }));
-jest.mock('../../db/auth', () => ({
+jest.mock('../../../db/auth', () => ({
   createSession: jest.fn(),
   getSessionByToken: jest.fn(),
   invalidateSession: jest.fn()
 }));
-jest.mock('../../db/invites', () => ({ getPendingInvitesForEmail: jest.fn().mockResolvedValue([]) }));
-jest.mock('../../db/leads', () => ({ upsertLead: jest.fn().mockResolvedValue({}) }));
-jest.mock('../../db/magic-tokens', () => ({
+jest.mock('../../../db/invites', () => ({ getPendingInvitesForEmail: jest.fn().mockResolvedValue([]) }));
+jest.mock('../../../db/leads', () => ({ upsertLead: jest.fn().mockResolvedValue({}) }));
+jest.mock('../../../db/magic-tokens', () => ({
   createMagicToken: jest.fn().mockResolvedValue('test-magic-token-abc123'),
   getMagicTokenData: jest.fn(),
   consumeMagicToken: jest.fn().mockResolvedValue({})
 }));
-jest.mock('../../db/roles', () => ({ getUserRole: jest.fn().mockResolvedValue('user') }));
+jest.mock('../../../db/roles', () => ({ getUserRole: jest.fn().mockResolvedValue('user') }));
 
-const dbUsers = require('../../db/users');
-const dbAuth = require('../../db/auth');
-const dbMagic = require('../../db/magic-tokens');
-const dbRoles = require('../../db/roles');
+const dbUsers = require('../../../db/users');
+const dbAuth = require('../../../db/auth');
+const dbMagic = require('../../../db/magic-tokens');
+const dbRoles = require('../../../db/roles');
 
-const authRouter = require('../../routes/auth');
+const authRouter = require('../../../routes/auth');
 
 describe('GET /api/auth/me', () => {
   let app;
@@ -106,6 +106,17 @@ describe('POST /api/auth/send-magic-link', () => {
     expect(res.body).toHaveProperty('success', true);
     expect(res.body).toHaveProperty('dev_token');
     expect(dbMagic.createMagicToken).toHaveBeenCalledWith('test@example.com', 'abc');
+  });
+
+  test('returns 503 instead of false success when production email delivery is not configured', async () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.RESEND_API_KEY;
+    const res = await request(app)
+      .post('/api/auth/send-magic-link')
+      .send({ email: 'test@example.com', session_uuid: 'abc' });
+    expect(res.status).toBe(503);
+    expect(res.body).toHaveProperty('code', 'EMAIL_DELIVERY_NOT_CONFIGURED');
+    expect(res.body).toHaveProperty('guest_access', true);
   });
 
   test('returns 400 when email missing', async () => {
@@ -239,7 +250,7 @@ describe('GET /api/auth/invite/:token', () => {
   });
 
   test('returns invite details for valid token', async () => {
-    const { getInviteByToken } = require('../../db/invites');
+    const { getInviteByToken } = require('../../../db/invites');
     getInviteByToken.mockResolvedValue({
       project_name: 'Test Project',
       invited_by_name: 'Jane Doe',
@@ -254,7 +265,7 @@ describe('GET /api/auth/invite/:token', () => {
   });
 
   test('returns 404 for invalid invite token', async () => {
-    const { getInviteByToken } = require('../../db/invites');
+    const { getInviteByToken } = require('../../../db/invites');
     getInviteByToken.mockResolvedValue(null);
     const res = await request(app).get('/api/auth/invite/bad-token');
     expect(res.status).toBe(404);
