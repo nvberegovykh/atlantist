@@ -6,7 +6,7 @@ Browser-based Building Information Modeling platform. Engineers place walls, col
 
 ## Browser-only preview
 
-A standalone client-side BIM sandbox is available at [`/browser-studio.html`](./public/browser-studio.html). It runs without the Atlantist application server or database, stores its demo project in browser storage, and supports local JSON import/export. See [Browser-only Studio architecture](./docs/BROWSER_ONLY_STUDIO.md). This is an independent preview; the full legacy workspace still contains server-backed workflows.
+The deployed [Atlantist Browser Studio](./studio/) is a standalone client-side BIM sandbox. It runs without the Atlantist application server or database, stores projects in browser storage, and supports validated local JSON import/export. See [Browser-only Studio architecture](./docs/BROWSER_ONLY_STUDIO.md) and the [GitHub Pages deployment and rollback guide](./docs/GITHUB_PAGES_DEPLOYMENT.md). This is an independent preview; the full legacy workspace still contains server-backed workflows.
 
 ## Stack
 
