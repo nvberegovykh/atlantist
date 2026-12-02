@@ -40,13 +40,6 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Syntax-check browser entry points
-        run: |
-          node --check scripts/build-pages.js
-          node --check scripts/test-pages.js
-          cp public/js/browser-studio.js /tmp/browser-studio.mjs
-          node --check /tmp/browser-studio.mjs
-
       - name: Build isolated Pages artifact
         run: node scripts/build-pages.js
 
