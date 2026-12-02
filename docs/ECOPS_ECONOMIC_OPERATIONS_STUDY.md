@@ -1,7 +1,12 @@
 # EcOps — Economic Operations
+
+![Atlantist EcOps architecture](./assets/ecops-architecture.svg)
+
 **Working field proposal:** Economic Operations (EcOps)  
 **Status:** Exploratory research framework; terminology and boundaries require validation  
 **Repository:** Atlantist · **Related:** [Economic Interoperability & Adaptive Finance](./ECONOMIC_INTEROPERABILITY_FINANCE.md)
+
+![EcOps operating cycle](./assets/ecops-operating-cycle.svg)
 
 ## 1. Executive definition
 
