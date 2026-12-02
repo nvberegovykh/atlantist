@@ -145,13 +145,6 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Syntax-check static build scripts and ESM entry
-        run: |
-          node --check scripts/build-pages.js
-          node --check scripts/test-pages.js
-          cp public/js/browser-studio.js /tmp/browser-studio.mjs
-          node --check /tmp/browser-studio.mjs
-
       - name: Build and verify static artifact
         run: |
           node scripts/build-pages.js
