@@ -129,6 +129,33 @@ jobs:
         env:
           DATABASE_URL: REDACTED/postgres
 
+  # ── Independent static Pages artifact validation ─────────────────────────
+  # This job intentionally does not depend on the legacy server/secret-scan
+  # chain, so the static browser release can be tested even while that
+  # separate server-side gate is being repaired.
+  pages-preview:
+    name: GitHub Pages Artifact
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Syntax-check static build scripts and ESM entry
+        run: |
+          node --check scripts/build-pages.js
+          node --check scripts/test-pages.js
+          node --input-type=module --check < public/js/browser-studio.js
+
+      - name: Build and verify static artifact
+        run: |
+          node scripts/build-pages.js
+          node scripts/test-pages.js
+
   # ── Job 4: Smoke Test ──────────────────────────────────────────────────────
   smoke-test:
     name: Smoke Test
