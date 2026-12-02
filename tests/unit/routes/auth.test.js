@@ -108,6 +108,17 @@ describe('POST /api/auth/send-magic-link', () => {
     expect(dbMagic.createMagicToken).toHaveBeenCalledWith('test@example.com', 'abc');
   });
 
+  test('returns 503 instead of false success when production email delivery is not configured', async () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.RESEND_API_KEY;
+    const res = await request(app)
+      .post('/api/auth/send-magic-link')
+      .send({ email: 'test@example.com', session_uuid: 'abc' });
+    expect(res.status).toBe(503);
+    expect(res.body).toHaveProperty('code', 'EMAIL_DELIVERY_NOT_CONFIGURED');
+    expect(res.body).toHaveProperty('guest_access', true);
+  });
+
   test('returns 400 when email missing', async () => {
     const res = await request(app)
       .post('/api/auth/send-magic-link')
