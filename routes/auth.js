@@ -124,7 +124,7 @@ async function sendMagicLinkEmail(email, token) {
       });
       if (resp.ok) {
         console.log(`[auth] Magic link email sent to ${email} via proxy`);
-        return;
+        return true;
       }
       const errText = await resp.text();
       console.error(`[auth] Email proxy error: ${errText}`);
@@ -147,14 +147,20 @@ async function sendMagicLinkEmail(email, token) {
       });
       if (error) throw new Error(error.message);
       console.log(`[auth] Magic link email sent to ${email} via Resend`);
-      return;
+      return true;
     } catch (err) {
       console.error('[auth] Resend error:', err.message);
     }
   }
 
-  // Dev fallback: log magic link to console
-  console.log(`[auth] Magic link for ${email}: ${magicLink}`);
+  // Never report successful delivery when no provider is configured.
+  // In non-production environments the token is returned as dev_token below.
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`[auth] Development magic link for ${email}: ${magicLink}`);
+    return true;
+  }
+  console.error('[auth] Magic-link delivery unavailable: configure POLSIA_EMAIL_PROXY_URL or RESEND_API_KEY.');
+  return false;
 }
 
 // Auth middleware: check session cookie or X-Session-UUID header
@@ -386,8 +392,16 @@ router.post('/send-magic-link', async (req, res) => {
     // Store token in DB (persistent, multi-instance safe)
     const token = await createMagicToken(email, session_uuid);
 
-    // Send actual email
-    await sendMagicLinkEmail(email, token);
+    // Send actual email. In production, never claim delivery if no provider
+    // accepted the message; the login UI can offer the guest workspace instead.
+    const delivered = await sendMagicLinkEmail(email, token);
+    if (!delivered && process.env.NODE_ENV === 'production') {
+      return res.status(503).json({
+        error: 'Email sign-in is not configured yet. Use guest access to enter the workspace.',
+        code: 'EMAIL_DELIVERY_NOT_CONFIGURED',
+        guest_access: true
+      });
+    }
 
     // Track lead from registration (non-blocking — leads table may not exist in all envs)
     try { await upsertLead({ email, source: 'registration' }); } catch (leadErr) {
