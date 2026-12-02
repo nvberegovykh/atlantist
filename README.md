@@ -63,6 +63,10 @@ Environmental values are recorded assumptions. The local workspace does not calc
 
 A separate research architecture explores a consent-based financial coordination layer for households, businesses, nonprofits, and public entities: account aggregation, double-entry reconciliation, debt and liquidity analysis, local/global economic mapping, and explainable opportunity comparisons across banking, insurance, taxation, business, investment, and charity. It is a proposal, not a live banking product; regulated custody, credit, insurance, payment execution, tax practice, and investment services require qualified providers and explicit authorization. See [Economic Interoperability & Adaptive Finance](./docs/ECONOMIC_INTEROPERABILITY_FINANCE.md).
 
+## EcOps — Economic Operations Research
+
+The proposed **EcOps** field studies how entities coordinate resources, money, obligations, production, risk and outcomes. Atlantist's proposed Economic Interoperability Layer (EIL) is its software coordination layer. The architecture separates the bank/provider's authoritative account and regulated services, Stripe's contracted payment/embedded-finance infrastructure, and EIL's entity-level reconciliation, economic mapping, scenario analysis and authorized workflow orchestration. See [EcOps — Economic Operations study](./docs/ECOPS_ECONOMIC_OPERATIONS_STUDY.md) and [Economic Interoperability & Adaptive Finance](./docs/ECONOMIC_INTEROPERABILITY_FINANCE.md).
+
 ## Key Directories
 
 | Directory | Purpose |
