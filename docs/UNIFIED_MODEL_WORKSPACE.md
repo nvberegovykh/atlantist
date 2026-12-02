@@ -8,7 +8,7 @@
 Atlantist has two distinct experiences:
 
 - **Full workspace:** the server-backed application at [atlantist.cloud/app](https://atlantist.cloud/app). It uses the application server, database, authenticated project context, and existing BIM engines.
-- **Polywave Studio:** the GitHub Pages workspace at [nvberegovykh.github.io/atlantist/studio](https://nvberegovykh.github.io/atlantist/studio/). It owns a versioned local model with editable primitives and polywave meshes, a compact input-to-geometry graph, site assumptions, local suggestions, and concept SVG output. Browser storage is local. GitHub Pages cannot persist to the application database; Wallt can connect only when the same-origin server is available and its provider is configured. The local workspace does not connect its geometry to structural or environmental solvers.
+- **Information Model Workspace:** the GitHub Pages workspace at [nvberegovykh.github.io/atlantist/studio](https://nvberegovykh.github.io/atlantist/studio/). It has a chat-first local model editor with editable primitives, a control-lattice freeform surface, direct transforms, TPS-PIM-001 vector-field records, model relations, user-supplied site assumptions and concept SVG output. Browser storage is local. GitHub Pages cannot persist to the application database; Wallt can connect only when the same-origin server is available and its provider is configured. The local workspace does not connect its geometry to structural or environmental solvers. Polywave is the information representation defined in Universal Model; it is not treated as a sinusoidal shape.
 
 The preview must never be described as the complete product. The full workspace is the integration target.
 
@@ -153,7 +153,7 @@ Wallt should use typed, permission-checked actions and show a preview/diff befor
 ## 8. Implementation sequence
 
 ### Phase A — establish the new authoring workspace
-- Keep Polywave Studio as the primary compact modeling surface with honest persistence, provider and solver status.
+- Keep the Information Model Workspace as the primary compact modeling surface with honest persistence, provider and solver status.
 - Connect the canonical model to existing backend services only through verified, versioned adapters.
 - Keep solver applicability, missing physical inputs, and disconnected legacy model stores visible until the shared-model integration is complete.
 

@@ -1,10 +1,10 @@
-# Atlantist Polywave Studio
+# Atlantist Information Model Workspace
 
-An independent, browser-based parametric building workspace for adaptive geometry and concept development. Its shared project model supports editable segments, support nodes, planar and polywave surfaces, environmental assumptions, local-first design assistance, and model-derived concept sheets.
+An independent, browser-based parametric building workspace for adaptive geometry and concept development. Its shared project model supports editable segments, support nodes, planar and freeform surfaces, TPS-PIM-001 information records, environmental assumptions, local-first design assistance, and model-derived concept sheets.
 
 > **Project Status:** Active development. The hosted version at [atlantist.polsia.app](https://atlantist.polsia.app) includes integrations not yet in this open-source release. PRs welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-## Polywave Studio
+## Model Workspace
 
 The [GitHub Pages Studio](./studio/) runs without an application server or database. It saves to browser storage and exports editable JSON projects or concept SVG sheets. Local suggestions work offline. Server-backed Wallt is an optional same-origin connection when the existing server and provider are configured; GitHub Pages cannot provide it. The [workspace boundaries and build notes](./docs/BROWSER_ONLY_STUDIO.md) explain which capabilities are implemented and which require connected engineering services.
 
@@ -49,9 +49,10 @@ See `.env.example` for the full list.
 
 ## Studio capabilities
 
-- **Adaptive geometry** — editable straight segments, support nodes, planar surfaces and polywave meshes with adjustable span, wave profile and segmentation
-- **Parameter graph** — visible input-to-geometry flow with project-level site assumptions
-- **Design assistance** — offline local intent suggestions with review-before-apply; optional server Wallt request when a configured server is reachable
+- **Adaptive geometry** — editable segments, supports, planar surfaces and 4 × 4 control-lattice freeform surfaces with move, rotate and scale gizmos
+- **Polywave information modeling** — TPS-PIM-001 vector records for control-point fields, with a graph-diffusion pyramid and reconstruction-quality measurement
+- **Model relations** — live object/control-point graph view with project-level site assumptions
+- **Design assistance** — a persistent modeling command line with offline review-before-apply proposals; optional server Wallt advisory when a configured server is reachable
 - **Concept documentation** — sheet preview and SVG plan export from the active model
 - **Project interchange** — validated versioned JSON import/export, including conversion from the previous Browser Studio schema
 - **Local persistence** — autosave in the current browser; no database persistence or cross-device sync

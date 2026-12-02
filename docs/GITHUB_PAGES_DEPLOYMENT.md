@@ -4,12 +4,12 @@
 
 The repository already has a working GitHub Pages **branch-source** deployment on the `main` branch. The successful generated run `46809645256` completed the Jekyll build and Pages deployment at the pre-release main SHA. The custom `.github/workflows/pages.yml` workflow added during the preview work failed before runner assignment (zero steps and `runner_id: 0`), so it is removed rather than treated as a build-script defect.
 
-This release keeps the existing branch-source deployment and places a static landing page at the repository root plus Polywave Studio under `/studio/`. GitHub Pages/Jekyll publishes those tracked files from the configured branch. Project-relative asset paths keep the Studio working under the repository URL prefix.
+This release keeps the existing branch-source deployment and places a static landing page at the repository root plus Atlantist's Information Model Workspace under `/studio/`. GitHub Pages/Jekyll publishes those tracked files from the configured branch. Project-relative asset paths keep the workspace and its Polywave record codec working under the repository URL prefix.
 
 ## Published scope
 
 - `index.html`: Studio launch page
-- `studio/index.html`: Polywave Studio
+- `studio/index.html`: Information Model Workspace
 - `studio/css/browser-studio.css`: Studio styles
 - `studio/js/browser-studio.js`: local modeling runtime with allowlisted optional Wallt calls
 

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { encodeGraphDiffusionVectorField } from './pim-codec.mjs';
 
-const STORAGE_KEY = 'atlantist.polywave-studio.project.v2';
-const LEGACY_KEY = 'atlantist.browser-studio.project.v1';
+const STORAGE_KEY = 'atlantist.information-model.project.v3';
+const LEGACY_KEYS = ['atlantist.polywave-studio.project.v2', 'atlantist.browser-studio.project.v1'];
 const $ = (id) => document.getElementById(id);
 const canvas = $('model-canvas');
 const scene = new THREE.Scene();
@@ -20,6 +22,11 @@ renderer.toneMappingExposure = 1.12;
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 1, 0);
+const transform = new TransformControls(camera, renderer.domElement);
+scene.add(transform.getHelper());
+transform.addEventListener('dragging-changed', event => { controls.enabled = !event.value; });
+transform.addEventListener('objectChange', () => syncSelectedTransform());
+transform.addEventListener('mouseUp', () => { save(); renderProperties(); });
 scene.add(new THREE.HemisphereLight(0xc7e8fb, 0x263448, 2.1));
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.5);
 keyLight.position.set(8, 18, 11); keyLight.castShadow = true; scene.add(keyLight);
@@ -36,7 +43,7 @@ const materials = {
   wall: new THREE.MeshStandardMaterial({ color: 0x91a8b8, roughness: .76, metalness: .08 }),
   column: new THREE.MeshStandardMaterial({ color: 0x5bbbd0, roughness: .44, metalness: .2 }),
   floor: new THREE.MeshStandardMaterial({ color: 0x657a93, roughness: .83, metalness: .04, side: THREE.DoubleSide }),
-  polywave: new THREE.MeshStandardMaterial({ color: 0x6b78e8, roughness: .38, metalness: .16, side: THREE.DoubleSide }),
+  freeform: new THREE.MeshStandardMaterial({ color: 0x6b9baf, roughness: .48, metalness: .1, side: THREE.DoubleSide }),
   selected: new THREE.MeshStandardMaterial({ color: 0x76e6f4, emissive: 0x123e58, roughness: .36, side: THREE.DoubleSide }),
 };
 let project = emptyProject();
@@ -45,32 +52,51 @@ let providerReachable = false;
 let lastFrame = 0;
 
 function emptyProject(name = 'Untitled project') {
-  return { schema: 'atlantist-polywave-project', version: 2, name, units: 'm', environment: { windSpeed: null, snowLoad: null, seismic: null, soilCapacity: null }, elements: [] };
+  return { schema: 'atlantist-information-model', version: 3, name, units: 'm', environment: { windSpeed: null, snowLoad: null, seismic: null, soilCapacity: null }, elements: [], polywaveRecords: [] };
 }
 function makeId() { return 'obj_' + Math.random().toString(36).slice(2, 11); }
 function defaults(type) {
   if (type === 'wall') return { type, name: 'Segment', length: 5, height: 3, thickness: .2, x: 0, y: 1.5, z: 0, rotation: 0 };
   if (type === 'column') return { type, name: 'Support node', width: .35, depth: .35, height: 3, x: 0, y: 1.5, z: 0, rotation: 0 };
   if (type === 'floor') return { type, name: 'Planar surface', width: 6, depth: 5, thickness: .2, x: 0, y: .12, z: 0, rotation: 0 };
-  return { type: 'polywave', name: 'Adaptive polywave', length: 8, depth: 5, amplitude: .65, waveCount: 1, segments: 16, x: 0, y: 2.2, z: 0, rotation: 0 };
+  if (type === 'freeform') return { type, name: 'Freeform surface', width: 6, depth: 5, tessellation: 8, controlPoints: makeControlGrid(6, 5), x: 0, y: 2.2, z: 0, rotation: 0, rotationEuler: [0, 0, 0], scale: [1, 1, 1] };
 }
-const validTypes = ['wall', 'column', 'floor', 'polywave'];
+function makeControlGrid(width = 6, depth = 5) {
+  const points = [];
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) points.push([(col / 3 - .5) * width, 0, (row / 3 - .5) * depth]);
+  return points;
+}
+const validTypes = ['wall', 'column', 'floor', 'freeform', 'polywave'];
 function parseProject(data) {
-  if (!data || !['atlantist-browser-project', 'atlantist-polywave-project'].includes(data.schema) || !Array.isArray(data.elements)) throw Error('This is not an Atlantist project file');
+  if (!data || !['atlantist-browser-project', 'atlantist-polywave-project', 'atlantist-information-model'].includes(data.schema) || !Array.isArray(data.elements)) throw Error('This is not an Atlantist project file');
   if (data.elements.length > 5000) throw Error('Project exceeds the 5,000 object limit');
   const elements = data.elements.map(raw => {
     if (!raw || typeof raw !== 'object' || !validTypes.includes(raw.type)) throw Error('Project contains an unsupported geometry type');
-    const base = defaults(raw.type), e = { ...base };
+    const migratedType = raw.type === 'polywave' ? 'freeform' : raw.type;
+    const base = defaults(migratedType), e = { ...base, type: migratedType };
     e.id = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(raw.id) ? raw.id : makeId();
     e.name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 80) || base.name : base.name;
-    const keys = raw.type === 'wall' ? ['length','height','thickness','x','y','z','rotation'] : raw.type === 'column' ? ['width','depth','height','x','y','z','rotation'] : raw.type === 'floor' ? ['width','depth','thickness','x','y','z','rotation'] : ['length','depth','amplitude','waveCount','segments','x','y','z','rotation'];
+    const keys = raw.type === 'wall' ? ['length','height','thickness','x','y','z','rotation'] : raw.type === 'column' ? ['width','depth','height','x','y','z','rotation'] : raw.type === 'floor' ? ['width','depth','thickness','x','y','z','rotation'] : raw.type === 'freeform' ? ['width','depth','tessellation','x','y','z','rotation'] : ['length','depth','amplitude','waveCount','segments','x','y','z','rotation'];
     for (const key of keys) {
       const value = raw[key] === undefined ? base[key] : Number(raw[key]);
-      const positive = ['length','height','thickness','width','depth','segments','waveCount'].includes(key);
+      const positive = ['length','height','thickness','width','depth','segments','waveCount','tessellation'].includes(key);
       if (!Number.isFinite(value) || Math.abs(value) > 10000 || (positive && value <= 0)) throw Error('Project contains an invalid ' + key + ' value');
-      e[key] = ['segments','waveCount'].includes(key) ? Math.max(1, Math.min(key === 'segments' ? 256 : 12, Math.round(value))) : value;
+      e[key] = ['segments','waveCount','tessellation'].includes(key) ? Math.max(1, Math.min(key === 'segments' ? 256 : key === 'tessellation' ? 24 : 12, Math.round(value))) : value;
     }
-    if (raw.type === 'polywave') e.amplitude = Math.min(e.amplitude, e.depth * 1.5);
+    e.type = migratedType;
+    if(raw.type==='polywave'){
+      e.width=Number(raw.length??base.width);
+      e.tessellation=Math.max(2,Math.min(24,Math.round(Number(raw.segments??base.tessellation))));
+      if(!Number.isFinite(e.width)||e.width<=0||!Number.isFinite(e.tessellation))throw Error('Legacy surface dimensions are invalid');
+    }
+    if (migratedType === 'freeform') {
+      const points = raw.type === 'freeform' && Array.isArray(raw.controlPoints) ? raw.controlPoints : makeControlGrid(e.width, e.depth);
+      if (points.length !== 16 || points.some(p => !Array.isArray(p) || p.length !== 3 || p.some(n => !Number.isFinite(Number(n)) || Math.abs(Number(n)) > 10000))) throw Error('A freeform surface requires 16 finite control points');
+      e.controlPoints = points.map(p => p.map(Number));
+    }
+    e.rotationEuler = Array.isArray(raw.rotationEuler) && raw.rotationEuler.length === 3 ? raw.rotationEuler.map(Number) : [0, THREE.MathUtils.degToRad(Number(raw.rotation || 0)), 0];
+    e.scale = Array.isArray(raw.scale) && raw.scale.length === 3 ? raw.scale.map(Number) : [1, 1, 1];
+    if (e.rotationEuler.some(n => !Number.isFinite(n)) || e.scale.some(n => !Number.isFinite(n) || n <= 0 || n > 1000)) throw Error('Project contains invalid object transforms');
     return e;
   });
   const env = {};
@@ -79,30 +105,19 @@ function parseProject(data) {
     env[key] = value === null || value === undefined || value === '' ? null : Number(value);
     if (env[key] !== null && (!Number.isFinite(env[key]) || env[key] < 0 || env[key] > 100000)) throw Error('Project contains an invalid site context value');
   }
-  return { schema: 'atlantist-polywave-project', version: 2, name: typeof data.name === 'string' ? data.name.trim().slice(0,80) || 'Untitled project' : 'Untitled project', units: 'm', environment: env, elements };
+  return { schema: 'atlantist-information-model', version: 3, name: typeof data.name === 'string' ? data.name.trim().slice(0,80) || 'Untitled project' : 'Untitled project', units: 'm', environment: env, elements, polywaveRecords: [] };
 }
 function boxGeometry(w, h, d) { return new THREE.BoxGeometry(w, h, d); }
-function adaptiveSegments(e) {
-  const wind = project.environment.windSpeed || 0;
-  const snow = project.environment.snowLoad || 0;
-  const contextFactor = 1 + Math.min(.55, wind / 240 + snow / 18);
-  return Math.max(4, Math.min(256, Math.ceil(e.segments * contextFactor)));
-}
-function polywaveGeometry(e) {
-  const along = adaptiveSegments(e), across = Math.max(2, Math.ceil(e.segments / 2));
-  const vertices = [], indices = [];
-  for (let ix = 0; ix <= along; ix++) {
-    const u = ix / along, x = (u - .5) * e.length;
-    for (let iz = 0; iz <= across; iz++) {
-      const v = iz / across, z = (v - .5) * e.depth;
-      const edgeFade = Math.sin(Math.PI * v);
-      const wave = Math.sin(u * Math.PI * 2 * e.waveCount) * e.amplitude * edgeFade;
-      vertices.push(x, wave, z);
-    }
-  }
-  for (let ix = 0; ix < along; ix++) for (let iz = 0; iz < across; iz++) {
-    const a = ix * (across + 1) + iz, b = a + across + 1;
-    indices.push(a, b, a + 1, b, b + 1, a + 1);
+function freeformGeometry(e) {
+  const n = Math.max(2, Math.min(48, e.tessellation)), vertices = [], indices = [];
+  const at = (u, v) => {
+    const gx = u * 3, gz = v * 3, ix = Math.min(2, Math.floor(gx)), iz = Math.min(2, Math.floor(gz)), fu = gx - ix, fv = gz - iz;
+    const p00 = e.controlPoints[iz * 4 + ix], p10 = e.controlPoints[iz * 4 + ix + 1], p01 = e.controlPoints[(iz + 1) * 4 + ix], p11 = e.controlPoints[(iz + 1) * 4 + ix + 1];
+    return [0, 1, 2].map(k => (1-fv)*((1-fu)*p00[k]+fu*p10[k])+fv*((1-fu)*p01[k]+fu*p11[k]));
+  };
+  for (let row = 0; row <= n; row++) for (let col = 0; col <= n; col++) vertices.push(...at(col / n, row / n));
+  for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) {
+    const a = row * (n + 1) + col, b = a + n + 1; indices.push(a, b, a + 1, b, b + 1, a + 1);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
@@ -112,25 +127,35 @@ function polywaveGeometry(e) {
 function geometryFor(e) {
   if (e.type === 'wall') return boxGeometry(e.length, e.height, e.thickness);
   if (e.type === 'column') return boxGeometry(e.width, e.height, e.depth);
-  if (e.type === 'polywave') return polywaveGeometry(e);
+  if (e.type === 'freeform') return freeformGeometry(e);
   return boxGeometry(e.width, e.thickness, e.depth);
 }
 function makeMesh(e) {
   const mesh = new THREE.Mesh(geometryFor(e), selectedId === e.id ? materials.selected : materials[e.type]);
-  mesh.position.set(e.x, e.y, e.z); mesh.rotation.y = THREE.MathUtils.degToRad(e.rotation || 0);
+  mesh.position.set(e.x, e.y, e.z); mesh.rotation.set(...(e.rotationEuler || [0, THREE.MathUtils.degToRad(e.rotation || 0), 0])); mesh.scale.set(...(e.scale || [1, 1, 1]));
   mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.elementId = e.id; modelGroup.add(mesh); return mesh;
 }
 function esc(value) { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function label(e) { return ({ wall: 'SEGMENT', column: 'NODE', floor: 'SURFACE', polywave: 'POLYWAVE' })[e.type]; }
+function label(e) { return ({ wall: 'SEGMENT', column: 'NODE', floor: 'SURFACE', freeform: 'FREEFORM' })[e.type]; }
 function estimatedVolume(e) {
   if (e.type === 'wall') return e.length * e.height * e.thickness;
   if (e.type === 'column') return e.width * e.depth * e.height;
   if (e.type === 'floor') return e.width * e.depth * e.thickness;
-  return 0; // A polywave is a zero-thickness concept surface; no solid volume is implied.
+  return 0; // A freeform surface has no implied thickness or solid volume.
 }
-function objectSegmentCount(e) { return e.type === 'polywave' ? adaptiveSegments(e) : 1; }
+function objectSegmentCount(e) { return e.type === 'freeform' ? Math.max(2,Math.min(48,e.tessellation)) ** 2 * 2 : 1; }
+function refreshPolywaveRecords() {
+  project.polywaveRecords=project.elements.filter(e=>e.type==='freeform').map(e=>encodeGraphDiffusionVectorField({recordId:`surface:${e.id}`,controlPoints:e.controlPoints}));
+  const count=project.polywaveRecords.length;
+  $('pim-status').textContent=`TPS-PIM-001 · ${count} vector field${count===1?'':'s'}`;
+}
 function render() {
+  transform.detach();
+  document.querySelectorAll('[data-transform]').forEach(button=>button.disabled=!selectedId);
   modelGroup.clear(); project.elements.forEach(makeMesh);
+  const selectedMesh = modelGroup.children.find(mesh => mesh.userData.elementId === selectedId);
+  if (selectedMesh) transform.attach(selectedMesh);
+  refreshPolywaveRecords();
   const total = project.elements.length;
   $('model-count').textContent = `${total} OBJECT${total === 1 ? '' : 'S'}`;
   $('empty-hint').style.display = total ? 'none' : 'block';
@@ -138,11 +163,11 @@ function render() {
 }
 function renderTree() {
   $('tree-count').textContent = `${project.elements.length} OBJECTS`;
-  $('element-list').innerHTML = project.elements.length ? project.elements.map(e => `<button class="tree-item ${e.id === selectedId ? 'selected' : ''}" data-id="${esc(e.id)}"><span class="tree-symbol">${({wall:'/',column:'◈',floor:'▱',polywave:'∿'})[e.type]}</span><span>${esc(e.name)}</span><small>${label(e)}</small></button>`).join('') : '<div class="tree-empty">No geometry yet</div>';
+  $('element-list').innerHTML = project.elements.length ? project.elements.map(e => `<button class="tree-item ${e.id === selectedId ? 'selected' : ''}" data-id="${esc(e.id)}"><span class="tree-symbol">${({wall:'/',column:'◈',floor:'▱',freeform:'◇'})[e.type]}</span><span>${esc(e.name)}</span><small>${label(e)}</small></button>`).join('') : '<div class="tree-empty">No geometry yet</div>';
   $('element-list').querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => select(el.dataset.id)));
 }
 function paramsFor(e) {
-  const dims = e.type === 'wall' ? [['length','Length (m)'],['height','Height (m)'],['thickness','Thickness (m)']] : e.type === 'column' ? [['width','Width (m)'],['depth','Depth (m)'],['height','Height (m)']] : e.type === 'floor' ? [['width','Width (m)'],['depth','Depth (m)'],['thickness','Thickness (m)']] : [['length','Span (m)'],['depth','Width (m)'],['amplitude','Wave amplitude (m)'],['waveCount','Wave count'],['segments','Base segments']];
+  const dims = e.type === 'wall' ? [['length','Length (m)'],['height','Height (m)'],['thickness','Thickness (m)']] : e.type === 'column' ? [['width','Width (m)'],['depth','Depth (m)'],['height','Height (m)']] : e.type === 'floor' ? [['width','Width (m)'],['depth','Depth (m)'],['thickness','Thickness (m)']] : [['width','Width (m)'],['depth','Depth (m)'],['tessellation','Surface resolution']];
   return [['name','Object name','text'], ...dims.map(([k,l]) => [k,l,'number']), ['x','Position X (m)','number'], ['y','Elevation / centre (m)','number'], ['z','Position Z (m)','number'], ['rotation','Rotation (°)','number']];
 }
 function renderProperties() {
@@ -152,16 +177,27 @@ function renderProperties() {
   if (!e) { $('properties').className = 'properties-empty'; $('properties').textContent = 'Select an object to edit its parameters.'; return; }
   const fields = paramsFor(e);
   $('properties').className = '';
-  $('properties').innerHTML = `<div class="prop-grid">${fields.map(([key, title, type='number']) => `<label class="field ${key === 'name' ? 'prop-wide' : ''}">${title}<input data-prop="${key}" type="${type}" ${type === 'number' ? `step="${['segments','waveCount'].includes(key) ? '1' : '.05'}"` : ''} value="${esc(e[key] ?? 0)}"></label>`).join('')}</div>${e.type === 'polywave' ? `<div class="adaptive-summary">${objectSegmentCount(e)} generated segments · ${e.segments} base resolution</div>` : ''}<button class="delete-btn" id="delete-element">Remove object</button>`;
+  $('properties').innerHTML = `<div class="prop-grid">${fields.map(([key, title, type='number']) => `<label class="field ${key === 'name' ? 'prop-wide' : ''}">${title}<input data-prop="${key}" type="${type}" ${type === 'number' ? `step="${['segments','waveCount','tessellation'].includes(key) ? '1' : '.05'}"` : ''} value="${esc(e[key] ?? 0)}"></label>`).join('')}</div>${e.type === 'freeform' ? `<div class="control-points"><div class="panel-heading"><span>CONTROL POINTS · HEIGHT</span><span class="panel-kicker">METRES</span></div>${e.controlPoints.map((p,i)=>`<label class="point-field">P${String(i+1).padStart(2,'0')}<input data-point="${i}" type="number" step=".05" value="${Number(p[1]).toFixed(2)}" aria-label="Control point ${i+1} height"></label>`).join('')}</div><div class="adaptive-summary">Bilinear control lattice · ${objectSegmentCount(e)} tessellated faces</div><div class="pim-summary" id="pim-summary"></div>` : ''}<button class="delete-btn" id="delete-element">Remove object</button>`;
   $('properties').querySelectorAll('[data-prop]').forEach(input => input.addEventListener('change', () => {
     const key = input.dataset.prop;
     let value = input.type === 'number' ? Number(input.value) : input.value;
     if (input.type === 'number' && !Number.isFinite(value)) return;
-    if (['length','height','thickness','width','depth','segments','waveCount'].includes(key) && value <= 0) value = key === 'segments' ? 4 : .05;
+    if (['length','height','thickness','width','depth','segments','waveCount','tessellation'].includes(key) && value <= 0) value = .05;
     if (key === 'segments') value = Math.max(4, Math.min(256, Math.round(value)));
     if (key === 'waveCount') value = Math.max(1, Math.min(12, Math.round(value)));
+    if (key === 'tessellation') value = Math.max(2, Math.min(24, Math.round(value)));
+    if (key === 'rotation') e.rotationEuler=[e.rotationEuler?.[0]||0,THREE.MathUtils.degToRad(value),e.rotationEuler?.[2]||0];
+    if(e.type==='freeform'&&(key==='width'||key==='depth')){
+      const ratio=value/(e[key]||1),axis=key==='width'?0:2;
+      e.controlPoints=e.controlPoints.map(point=>{const copy=point.slice();copy[axis]*=ratio;return copy;});
+    }
     e[key] = value; render(); save(); select(e.id);
   }));
+  $('properties').querySelectorAll('[data-point]').forEach(input => input.addEventListener('change', () => {
+    const value=Number(input.value); if(!Number.isFinite(value)||Math.abs(value)>10000){notify('Control point height must be finite and within 10,000 m');return;}
+    e.controlPoints[Number(input.dataset.point)][1]=value; render(); save();
+  }));
+  const pimSummary=$('pim-summary'); if(pimSummary&&project.polywaveRecords){const record=project.polywaveRecords.find(r=>r.record_id===`surface:${e.id}`);pimSummary.textContent=record?`TPS-PIM-001 · vector rank 1 · ${record.support.node_count} support points · graph diffusion · ${record.quality.relative_reconstruction_error.toExponential(1)} reconstruction error`:'';}
   $('delete-element').addEventListener('click', () => { project.elements = project.elements.filter(x => x.id !== selectedId); selectedId = null; render(); save(); });
 }
 function renderMetrics() {
@@ -172,9 +208,12 @@ function renderMetrics() {
   $('project-revision').textContent = `Format v${project.version} · saved in this browser`;
 }
 function renderGraph() {
-  const polyCount = project.elements.filter(e => e.type === 'polywave').length;
-  $('graph-segments').textContent = `${project.elements.reduce((n,e) => n + objectSegmentCount(e), 0)} active segments`;
-  $('graph-output').textContent = polyCount ? `${polyCount} adaptive surface${polyCount === 1 ? '' : 's'}` : 'Parametric model';
+  const records = project.polywaveRecords || [], polyCount = records.length;
+  const record = records[0];
+  $('graph-segments').textContent = polyCount ? `${polyCount} field graph${polyCount===1?'':'s'} · ${records.reduce((n,r)=>n+r.support.node_count,0)} support points` : 'No support graph';
+  $('graph-output').textContent = 'Graph diffusion pyramid';
+  $('graph-reconstruction').textContent = polyCount ? `${polyCount} vector field${polyCount===1?'':'s'} · lossless reconstruction` : 'No decomposed fields';
+  $('pim-graph').innerHTML = record ? `<svg viewBox="0 0 100 100" aria-label="${record.support.node_count} control points linked by ${record.relationships.length} adjacency relationships">${record.relationships.map(edge=>{const a=record.support.nodes.find(node=>node.id===edge.from),b=record.support.nodes.find(node=>node.id===edge.to);return `<line x1="${12+a.column*25.3}" y1="${12+a.row*25.3}" x2="${12+b.column*25.3}" y2="${12+b.row*25.3}"/>`;}).join('')}${record.support.nodes.map(node=>`<circle cx="${12+node.column*25.3}" cy="${12+node.row*25.3}" r="5"><title>Control point ${node.index+1}</title></circle>`).join('')}</svg><small>16 local position vectors · ${record.relationships.length} undirected lattice edges</small>` : '<div class="graph-empty">Add a freeform surface to inspect its control-point graph.</div>';
   const fields = [
     ['windSpeed','Wind speed (m/s)'],['snowLoad','Snow load (kPa)'],['seismic','Seismic input (g)'],['soilCapacity','Allowable soil bearing (kPa)'],
   ];
@@ -194,15 +233,15 @@ function renderContext() {
   $('context-badge').textContent = supplied ? `${supplied}/4 INPUTS` : 'UNSET';
   $('environment-status').textContent = supplied ? `Context ${supplied}/4 inputs` : 'Environment not specified';
   $('context-summary').textContent = supplied ? `${supplied} site assumption${supplied === 1 ? '' : 's'} attached. Missing values remain unknown.` : 'No site assumptions are supplied. The workspace will not infer them.';
-  const invalid = project.elements.some(e => ['wall','column','floor'].includes(e.type) && estimatedVolume(e) <= 0) || project.elements.some(e => e.type === 'polywave' && (e.segments < 4 || e.length <= 0 || e.depth <= 0));
+  const invalid = project.elements.some(e => ['wall','column','floor'].includes(e.type) && estimatedVolume(e) <= 0) || project.elements.some(e => e.type === 'freeform' && (e.controlPoints.length !== 16 || e.tessellation < 2));
   $('geometry-check').textContent = invalid ? 'Review inputs' : 'Basic checks pass';
   $('stability-check').textContent = supplied === 4 ? 'Engineering analysis required' : 'Insufficient inputs';
 }
 function svgEscape(value) { return esc(value); }
 function planSvg() {
   const W = 1000, H = 700, pad = 90, coords = project.elements.flatMap(e => {
-    const w = e.type === 'wall' ? e.length : e.type === 'column' ? e.width : e.type === 'polywave' ? e.length : e.width;
-    const d = e.type === 'column' ? e.depth : e.type === 'polywave' ? e.depth : e.type === 'wall' ? e.thickness : e.depth;
+    const w = e.type === 'wall' ? e.length : e.width;
+    const d = e.type === 'column' ? e.depth : e.type === 'wall' ? e.thickness : e.depth;
     return [[e.x - w/2, e.z - d/2],[e.x + w/2,e.z + d/2]];
   });
   const minX = coords.length ? Math.min(...coords.map(p=>p[0])) : -4, maxX = coords.length ? Math.max(...coords.map(p=>p[0])) : 4;
@@ -210,15 +249,10 @@ function planSvg() {
   const scale = Math.min((W - 2*pad) / Math.max(maxX-minX,1), (H - 2*pad) / Math.max(maxZ-minZ,1));
   const px = x => pad + (x-minX)*scale, py = z => H-pad-(z-minZ)*scale;
   const shapes = project.elements.map(e => {
-    const width = e.type === 'wall' ? e.length : e.type === 'column' ? e.width : e.type === 'polywave' ? e.length : e.width;
-    const depth = e.type === 'column' ? e.depth : e.type === 'polywave' ? e.depth : e.type === 'wall' ? e.thickness : e.depth;
-    const color = ({wall:'#455d78',column:'#4ca8bc',floor:'#8091aa',polywave:'#756fe3'})[e.type];
+    const width = e.type === 'wall' ? e.length : e.width;
+    const depth = e.type === 'column' ? e.depth : e.type === 'wall' ? e.thickness : e.depth;
+    const color = ({wall:'#455d78',column:'#4ca8bc',floor:'#8091aa',freeform:'#558ba1'})[e.type];
     const x = px(e.x-width/2), y=py(e.z+depth/2), w=width*scale, h=depth*scale;
-    if (e.type === 'polywave') {
-      const points = [];
-      for (let i=0;i<=objectSegmentCount(e);i++) { const u=i/objectSegmentCount(e), z=e.z+(u-.5)*e.depth; const offset=Math.sin(u*Math.PI*2*e.waveCount)*e.amplitude*.16; points.push(`${px(e.x-e.length/2+u*e.length)},${py(z+offset)}`); }
-      return `<polyline points="${points.join(' ')}" fill="none" stroke="${color}" stroke-width="${Math.max(3,scale*.05)}" stroke-linecap="round"/>`;
-    }
     return `<rect x="${x}" y="${y}" width="${Math.max(w,5)}" height="${Math.max(h,5)}" fill="${color}" stroke="#d1e4f6" stroke-width="1.5" transform="rotate(${-e.rotation||0} ${px(e.x)} ${py(e.z)})"><title>${svgEscape(e.name)} · ${label(e)}</title></rect>`;
   }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="100%" height="100%" fill="#f3f4f1"/><rect x="28" y="28" width="944" height="644" fill="none" stroke="#273b51" stroke-width="2"/><text x="58" y="72" font-family="Arial" font-size="15" fill="#36516b" letter-spacing="2">ATLANTIST · CONCEPT SHEET</text><text x="58" y="111" font-family="Arial" font-size="28" font-weight="700" fill="#182b3c">${svgEscape(project.name)}</text><text x="58" y="145" font-family="Arial" font-size="12" fill="#6c7c8a">MODEL PLAN · METRES · ${project.elements.length} OBJECTS</text><g>${shapes}</g><path d="M884 106 l0 -28 m-7 9 7 -9 7 9" fill="none" stroke="#344c64" stroke-width="2"/><text x="878" y="121" font-family="Arial" font-size="11" fill="#344c64">N</text><text x="60" y="632" font-family="Arial" font-size="11" fill="#6c7c8a">Concept output · project format ${project.version}. Not a permit or construction document.</text><text x="846" y="632" font-family="Arial" font-size="11" fill="#6c7c8a">${project.elements.length} objects</text></svg>`;
@@ -226,7 +260,13 @@ function planSvg() {
 function renderSheet() {
   document.querySelector('.sheet-paper').innerHTML = planSvg();
 }
-function select(id) { selectedId = id; render(); }
+function select(id) { selectedId = id; document.querySelectorAll('[data-transform]').forEach(button=>button.disabled=!id); render(); }
+function syncSelectedTransform() {
+  const mesh=transform.object, e=project.elements.find(item=>item.id===mesh?.userData.elementId); if(!e||!mesh)return;
+  e.x=mesh.position.x;e.y=mesh.position.y;e.z=mesh.position.z;
+  e.rotationEuler=[mesh.rotation.x,mesh.rotation.y,mesh.rotation.z];e.rotation=THREE.MathUtils.radToDeg(mesh.rotation.y);
+  e.scale=[mesh.scale.x,mesh.scale.y,mesh.scale.z];refreshPolywaveRecords();renderTree();renderMetrics();renderSheet();save();
+}
 function notify(message) { const t=$('toast'); t.textContent=message; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2500); }
 function save() {
   clearTimeout(saveTimer); $('save-status').textContent = 'Saving…';
@@ -241,13 +281,13 @@ function addElement(type, at = {x:0,z:0}) {
   if (type === 'wall') { e.x = at.x ?? 0; e.z = at.z ?? n*1.2; }
   if (type === 'column') { e.x = (n%3-1)*2; e.z = (Math.floor(n/3)-.5)*2; }
   if (type === 'floor') e.y = .12 + project.elements.filter(x => x.type === 'floor').length*.25;
-  if (type === 'polywave') { e.x=at.x??0; e.z=at.z??0; }
+  if (type === 'freeform') { e.x=at.x??0; e.z=at.z??0; }
   project.elements.push(e); selectedId=e.id; render(); save();
 }
 function sample() {
   project.elements = [
     {id:makeId(),...defaults('floor'),name:'Shared base plane',width:9,depth:7,x:0,y:.12,z:0},
-    {id:makeId(),...defaults('polywave'),name:'Adaptive canopy',length:9,depth:6,amplitude:.9,waveCount:2,segments:20,x:0,y:3.4,z:0},
+    {id:makeId(),...defaults('freeform'),name:'Freeform canopy',width:9,depth:6,controlPoints:makeControlGrid(9,6),x:0,y:3.4,z:0},
     {id:makeId(),...defaults('wall'),name:'North segment',length:8,height:3,thickness:.22,x:0,y:1.62,z:-3},
     {id:makeId(),...defaults('wall'),name:'South segment',length:8,height:3,thickness:.22,x:0,y:1.62,z:3},
     {id:makeId(),...defaults('column'),name:'Support node A',x:-3,y:1.6,z:-2},
@@ -255,6 +295,7 @@ function sample() {
     {id:makeId(),...defaults('column'),name:'Support node C',x:-3,y:1.6,z:2},
     {id:makeId(),...defaults('column'),name:'Support node D',x:3,y:1.6,z:2},
   ];
+  const canopy=project.elements.find(e=>e.type==='freeform'); canopy.controlPoints[5][1]=.45; canopy.controlPoints[6][1]=.2; canopy.controlPoints[9][1]=-.18; canopy.controlPoints[10][1]=.32;
   selectedId=null; render(); save(); fitView(); notify('Sample concept loaded · add site assumptions in Graph');
 }
 function fitView() {
@@ -286,15 +327,20 @@ canvas.addEventListener('click', event => {
 });
 function setTool(tool) {
   activeTool=tool; document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));
-  $('tool-hint').textContent=tool==='select'?'Select geometry · drag to orbit · scroll to zoom':`Click the ground plane to place a ${({wall:'segment',column:'support node',floor:'surface',polywave:'polywave surface'})[tool]}`;
+  $('tool-hint').textContent=tool==='select'?'Select geometry · use Move/Rotate/Scale · drag empty space to orbit':`Click the ground plane to place a ${({wall:'segment',column:'support node',floor:'surface',freeform:'freeform surface'})[tool]}`;
 }
 document.querySelectorAll('[data-tool]').forEach(btn=>btn.addEventListener('click',()=>setTool(btn.dataset.tool)));
+document.querySelectorAll('[data-transform]').forEach(btn=>btn.addEventListener('click',()=>setTransformMode(btn.dataset.transform)));
+function setTransformMode(mode) {
+  transform.setMode(mode);document.querySelectorAll('[data-transform]').forEach(button=>button.classList.toggle('active',button.dataset.transform===mode));
+  $('tool-hint').textContent=selectedId?`${mode[0].toUpperCase()+mode.slice(1)} selected object · W Move · E Rotate · R Scale`:'Select an object to transform it';
+}
 function setMode(mode) {
   activeMode=mode; document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
   $('graph-section').hidden=mode!=='graph'; $('sheets-section').hidden=mode!=='sheets'; $('wallt-section').hidden=mode!=='wallt'; $('context-section').hidden=mode==='wallt';
   $('inspector-title').textContent=mode==='graph'?'OBJECT PARAMETERS':mode==='sheets'?'SHEET DATA':mode==='wallt'?'MODEL CONTEXT':'INSPECTOR';
   $('view-title').textContent=({model:'MODEL SPACE',graph:'PARAMETER GRAPH',sheets:'SHEET PREVIEW',wallt:'DESIGN ASSIST'})[mode];
-  $('view-subtitle').textContent=({model:'Adaptive geometry · metres',graph:'Inputs flow into the shared model',sheets:'Derived from the current model revision',wallt:'Review every proposed change'})[mode];
+  $('view-subtitle').textContent=({model:'Editable geometry · metres',graph:'Fields and relations from the shared model',sheets:'Derived from the current model revision',wallt:'Optional provider status · command line below'})[mode];
   $('sheet-overlay').hidden=mode!=='sheets'; $('model-canvas').classList.toggle('canvas-muted',mode==='sheets');
   if(mode==='wallt') checkProvider();
 }
@@ -311,32 +357,31 @@ $('file-input').addEventListener('change',async event=>{const file=event.target.
 function download(content,type,name) { const blob=new Blob([content],{type}), url=URL.createObjectURL(blob), a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000); }
 function fileSlug(name) { return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'atlantist-project'; }
 $('export-sheet').addEventListener('click',()=>download(planSvg(),'image/svg+xml',fileSlug(project.name)+'-concept-sheet.svg'));
-window.addEventListener('keydown',event=>{if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;if(event.key.toLowerCase()==='v')setTool('select');if(event.key==='Delete'&&selectedId){project.elements=project.elements.filter(e=>e.id!==selectedId);selectedId=null;render();save();}});
+window.addEventListener('keydown',event=>{if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;if(event.key.toLowerCase()==='v')setTool('select');if(event.key.toLowerCase()==='w')setTransformMode('translate');if(event.key.toLowerCase()==='e')setTransformMode('rotate');if(event.key.toLowerCase()==='r')setTransformMode('scale');if(event.key==='Delete'&&selectedId){project.elements=project.elements.filter(e=>e.id!==selectedId);selectedId=null;render();save();}});
 
 function localProposal(prompt) {
   const text=prompt.toLowerCase(), number=(pattern,fallback)=>{const m=text.match(pattern);return m?Number(m[1]):fallback;};
-  if(/canopy|roof|wave|curv|polywave|surface|span/.test(text)) {
-    const e={id:makeId(),...defaults('polywave')};
-    e.length=Math.max(2,Math.min(100,number(/(\d+(?:\.\d+)?)\s*(?:m|met(?:er|re)s?)\s*(?:long|span)?/,8)));
-    e.depth=Math.max(2,Math.min(100,number(/(?:wide|width)\s*(?:of\s*)?(\d+(?:\.\d+)?)/,5)));
-    e.segments=Math.max(4,Math.min(128,Math.round(number(/(\d+)\s*segments?/,16))));
-    e.waveCount=Math.max(1,Math.min(8,Math.round(number(/(\d+)\s*waves?/,1))));
-    e.amplitude=Math.min(e.depth*.45,Math.max(.15,number(/amplitude\s*(?:of\s*)?(\d+(?:\.\d+)?)/,.65)));
-    e.x=project.elements.length%3*2; e.z=0; e.y=2.8;
-    return {element:e,summary:`Proposed an editable polywave surface: ${e.length} m span, ${e.depth} m width, ${e.segments} base segments, ${e.waveCount} wave${e.waveCount===1?'':'s'}. This is a geometry suggestion; no structural sizing was performed.`};
+  const size=number(/(\d+(?:\.\d+)?)\s*(?:m|met(?:er|re)s?)\b/,6);
+  if(/\b(?:move|shift|raise|lower)\b/.test(text)&&selectedId){
+    const e=project.elements.find(item=>item.id===selectedId), axis=/\b(?:east|right|x)\b/.test(text)?'x':/\b(?:up|raise|higher|lower|down)\b/.test(text)?'y':'z', sign=/\b(?:west|left|back|lower|down)\b/.test(text)?-1:1;
+    return {targetId:e.id,patch:{[axis]:e[axis]+sign*size},summary:`Move ${e.name} ${size} m along ${axis.toUpperCase()}? Review before applying.`};
+  }
+  if(/\b(?:freeform|irregular|sculpted|control.point)\b/.test(text)){
+    const depth=number(/(?:wide|width)\s*(?:of\s*)?(\d+(?:\.\d+)?)/,5),e={id:makeId(),...defaults('freeform'),width:size,depth,controlPoints:makeControlGrid(size,depth),x:project.elements.length%3*2,y:2.5,z:0};
+    return {element:e,summary:`Proposed a ${e.width} × ${e.depth} m freeform surface with 16 editable control points. Its positions will also be encoded as a TPS-PIM-001 vector field over a control-lattice graph. No structural sizing is implied.`};
   }
   const match=text.match(/(?:add|create|make)\s+(?:a\s+)?(wall|segment|column|node|floor|surface)/);
-  if(match) { const type=/wall|segment/.test(match[1])?'wall':/column|node/.test(match[1])?'column':'floor', e={id:makeId(),...defaults(type)};return {element:e,summary:`Proposed one ${label(e).toLowerCase()} using the current ${type} defaults. Edit dimensions after review.`}; }
-  return {element:null,summary:'Local suggestions can create a polywave surface or add a segment, support node or planar surface. For open-ended design reasoning, check whether the server Wallt provider is reachable.'};
+  if(match) { const type=/wall|segment/.test(match[1])?'wall':/column|node/.test(match[1])?'column':'floor', e={id:makeId(),...defaults(type)};if(type==='wall')e.length=size;if(type==='floor'){e.width=size;e.depth=number(/(?:wide|width)\s*(?:of\s*)?(\d+(?:\.\d+)?)/,5);}return {element:e,summary:`Proposed one ${label(e).toLowerCase()} (${type==='wall'?`${e.length} m long`:type==='floor'?`${e.width} × ${e.depth} m`:'current support-node defaults'}). Apply to add it; transforms and dimensions stay editable.`}; }
+  return {element:null,summary:'Try “add a 6 metre segment”, “add a support node”, “create a 7 by 5 metre surface”, or “create a freeform surface”. Select an object first to move it with a written command.'};
 }
 function addWalltMessage(content,kind='assistant') { const msg=document.createElement('div');msg.className=`wallt-message ${kind}`;msg.textContent=content;$('wallt-thread').append(msg);$('wallt-thread').scrollTop=$('wallt-thread').scrollHeight; }
 function showProposal(proposal) {
-  const card=document.createElement('div');card.className='proposal-card';
-  const copy=document.createElement('p');copy.textContent=proposal.summary;card.append(copy);
-  if(proposal.element) { const apply=document.createElement('button');apply.className='btn btn-primary';apply.textContent='Apply to model';apply.addEventListener('click',()=>{project.elements.push(proposal.element);selectedId=proposal.element.id;render();save();fitView();addWalltMessage('Added '+proposal.element.name+' to the model. You can edit or remove it in the Inspector.');card.remove();});card.append(apply); }
-  $('wallt-thread').append(card);$('wallt-thread').scrollTop=$('wallt-thread').scrollHeight;
+  const box=$('command-feedback');box.replaceChildren();box.hidden=false;
+  const copy=document.createElement('span');copy.textContent=proposal.summary;box.append(copy);
+  if(proposal.element||proposal.patch){const apply=document.createElement('button');apply.className='btn btn-primary';apply.textContent='Apply';apply.addEventListener('click',()=>{if(proposal.element){project.elements.push(proposal.element);selectedId=proposal.element.id;}else{const target=project.elements.find(e=>e.id===proposal.targetId);if(target)Object.assign(target,proposal.patch);}render();save();if(proposal.element)fitView();addWalltMessage(proposal.summary,'assistant');box.hidden=true;});box.append(apply);}
+  const dismiss=document.createElement('button');dismiss.className='command-dismiss';dismiss.textContent='Dismiss';dismiss.addEventListener('click',()=>box.hidden=true);box.append(dismiss);
 }
-$('wallt-form').addEventListener('submit',event=>{event.preventDefault();const prompt=$('wallt-prompt').value.trim();if(!prompt)return;addWalltMessage(prompt,'user');$('wallt-prompt').value='';const proposal=localProposal(prompt);if(proposal.element)showProposal(proposal);else addWalltMessage(proposal.summary);});
+$('command-form').addEventListener('submit',event=>{event.preventDefault();const prompt=$('command-input').value.trim();if(!prompt)return;addWalltMessage(prompt,'user');const proposal=localProposal(prompt);$('command-input').value='';showProposal(proposal);});
 async function checkProvider() {
   const ghPages=location.hostname.endsWith('github.io');
   if(ghPages) { providerReachable=false;$('wallt-status').textContent='STATIC PREVIEW';$('provider-detail').textContent='GitHub Pages serves the local studio only; no Wallt server or provider key is connected.';$('wallt-send').hidden=true;return; }
@@ -353,11 +398,11 @@ async function checkProvider() {
 }
 $('wallt-connection').addEventListener('click',checkProvider);
 $('wallt-send').addEventListener('click',async()=>{
-  const prompt=$('wallt-prompt').value.trim();if(!prompt)return;
+  const prompt=$('command-input').value.trim();if(!prompt)return;
   if(!providerReachable){await checkProvider();if(!providerReachable){notify('Wallt provider is not reachable');return;}}
   if(!confirm('Send this prompt and a compact model summary to Atlantist Wallt? The server may use a paid AI provider configured by the site owner.'))return;
-  addWalltMessage(prompt,'user');$('wallt-prompt').value='';$('wallt-send').disabled=true;
-  const modelSummary=project.elements.map(e=>({type:e.type,name:e.name,dimensions:e.type==='polywave'?{length:e.length,depth:e.depth,amplitude:e.amplitude,segments:e.segments}:undefined}));
+  addWalltMessage(prompt,'user');$('command-input').value='';$('wallt-send').disabled=true;
+  const modelSummary=project.elements.map(e=>({type:e.type,name:e.name,dimensions:e.type==='freeform'?{width:e.width,depth:e.depth,controlPoints:e.controlPoints}:e.type==='wall'?{length:e.length,height:e.height}:undefined}));
   try {
     const response=await fetch('/api/wallt-agent/chat',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({agent:'transformation',messages:[{role:'user',content:`You are assisting with an experimental concept model. Suggest one concise, reviewable next step. Do not claim structural safety or code compliance. User request: ${prompt}\nCurrent model objects: ${JSON.stringify(modelSummary)}\nSite assumptions (user supplied): ${JSON.stringify(project.environment)}. Do not infer missing values.`}]})});
     const data=await response.json();if(!response.ok)throw Error(data.error||'Wallt request failed');
@@ -368,7 +413,7 @@ $('wallt-send').addEventListener('click',async()=>{
 
 try {
   let saved=localStorage.getItem(STORAGE_KEY), old=false;
-  if(!saved){saved=localStorage.getItem(LEGACY_KEY);old=Boolean(saved);}
+    if(!saved){for(const key of LEGACY_KEYS){saved=localStorage.getItem(key);if(saved){old=true;break;}}}
   if(saved){project=parseProject(JSON.parse(saved));if(old){localStorage.setItem(STORAGE_KEY,JSON.stringify(project));$('save-status').textContent='Imported local project';}}
 } catch(error) { console.warn('Local project could not be restored',error); }
 render(); if(project.elements.length)fitView(); else $('empty-hint').style.display='block';
