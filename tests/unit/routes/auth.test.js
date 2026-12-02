@@ -5,33 +5,33 @@ const request = require('supertest');
 const express = require('express');
 
 // Mock dependencies
-jest.mock('../../db/users', () => ({
+jest.mock('../../../db/users', () => ({
   getUserByEmail: jest.fn(),
   upsertUser: jest.fn(),
   createAnonymousUser: jest.fn(),
   getUserBySessionUuid: jest.fn(),
   getUserById: jest.fn()
 }));
-jest.mock('../../db/auth', () => ({
+jest.mock('../../../db/auth', () => ({
   createSession: jest.fn(),
   getSessionByToken: jest.fn(),
   invalidateSession: jest.fn()
 }));
-jest.mock('../../db/invites', () => ({ getPendingInvitesForEmail: jest.fn().mockResolvedValue([]) }));
-jest.mock('../../db/leads', () => ({ upsertLead: jest.fn().mockResolvedValue({}) }));
-jest.mock('../../db/magic-tokens', () => ({
+jest.mock('../../../db/invites', () => ({ getPendingInvitesForEmail: jest.fn().mockResolvedValue([]) }));
+jest.mock('../../../db/leads', () => ({ upsertLead: jest.fn().mockResolvedValue({}) }));
+jest.mock('../../../db/magic-tokens', () => ({
   createMagicToken: jest.fn().mockResolvedValue('test-magic-token-abc123'),
   getMagicTokenData: jest.fn(),
   consumeMagicToken: jest.fn().mockResolvedValue({})
 }));
-jest.mock('../../db/roles', () => ({ getUserRole: jest.fn().mockResolvedValue('user') }));
+jest.mock('../../../db/roles', () => ({ getUserRole: jest.fn().mockResolvedValue('user') }));
 
-const dbUsers = require('../../db/users');
-const dbAuth = require('../../db/auth');
-const dbMagic = require('../../db/magic-tokens');
-const dbRoles = require('../../db/roles');
+const dbUsers = require('../../../db/users');
+const dbAuth = require('../../../db/auth');
+const dbMagic = require('../../../db/magic-tokens');
+const dbRoles = require('../../../db/roles');
 
-const authRouter = require('../../routes/auth');
+const authRouter = require('../../../routes/auth');
 
 describe('GET /api/auth/me', () => {
   let app;
@@ -250,7 +250,7 @@ describe('GET /api/auth/invite/:token', () => {
   });
 
   test('returns invite details for valid token', async () => {
-    const { getInviteByToken } = require('../../db/invites');
+    const { getInviteByToken } = require('../../../db/invites');
     getInviteByToken.mockResolvedValue({
       project_name: 'Test Project',
       invited_by_name: 'Jane Doe',
@@ -265,7 +265,7 @@ describe('GET /api/auth/invite/:token', () => {
   });
 
   test('returns 404 for invalid invite token', async () => {
-    const { getInviteByToken } = require('../../db/invites');
+    const { getInviteByToken } = require('../../../db/invites');
     getInviteByToken.mockResolvedValue(null);
     const res = await request(app).get('/api/auth/invite/bad-token');
     expect(res.status).toBe(404);
