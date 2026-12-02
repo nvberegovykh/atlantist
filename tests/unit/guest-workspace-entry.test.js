@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 describe('guest workspace entry', () => {
-  const login = fs.readFileSync(path.join(__dirname, '../../../public/login.html'), 'utf8');
+  const login = fs.readFileSync(path.join(__dirname, '../../public/login.html'), 'utf8');
 
   test('offers a guest path to the real application', () => {
     expect(login).toContain('id="guest-btn"');
