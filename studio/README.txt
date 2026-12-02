@@ -1,0 +1,1 @@
+Atlantist Polywave Studio. Models are stored in this browser and can be exported as project JSON or a concept SVG sheet. GitHub Pages has local Wallt suggestions; live Wallt requires the server-hosted app and its server-managed provider configuration. Concept geometry and environment inputs are not structural validation.

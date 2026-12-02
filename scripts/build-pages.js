@@ -51,8 +51,17 @@ html = html.replace(
   '  <meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\' https://cdn.jsdelivr.net; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; connect-src \'self\'; font-src \'self\' data:; object-src \'none\'; base-uri \'self\'; frame-ancestors \'none\'">\n</head>'
 );
 
+// The optional Wallt connection is same-origin and is only used on the
+// server-hosted app. GitHub Pages disables it at runtime and remains local.
+const walltCalls = [...js.matchAll(/fetch\('([^']+)'/g)].map(match => match[1]);
+const allowedWalltCalls = ['/api/wallt-agent/health', '/api/wallt-agent/chat'];
+if (walltCalls.some(route => !allowedWalltCalls.includes(route)) || walltCalls.length !== 2) {
+  throw new Error('Pages export rejected: only the two same-origin Wallt endpoints may be referenced.');
+}
+const auditedJs = js.replace(/fetch\('\/api\/wallt-agent\/(?:health|chat)'/g, 'localProviderCall');
+
 const forbidden = [
-  [/\bfetch\s*\(/i, 'network fetch'],
+  [/\bfetch\s*\(/i, 'unapproved network fetch'],
   [/\bXMLHttpRequest\b/i, 'XMLHttpRequest'],
   [/\bWebSocket\b/i, 'WebSocket'],
   [/\/api\//i, 'API route'],
@@ -67,7 +76,7 @@ const forbidden = [
 ];
 
 for (const [pattern, label] of forbidden) {
-  if (pattern.test(html) || pattern.test(js) || pattern.test(css)) {
+  if (pattern.test(html) || pattern.test(auditedJs) || pattern.test(css)) {
     throw new Error(`Pages artifact rejected: found forbidden ${label} marker.`);
   }
 }
@@ -77,9 +86,9 @@ fs.writeFileSync(path.join(output, 'css', 'browser-studio.css'), css);
 fs.writeFileSync(path.join(output, 'js', 'browser-studio.js'), js);
 fs.writeFileSync(
   path.join(output, 'README.txt'),
-  'Atlantist Browser Studio preview. Local browser storage only. This is not the complete Atlantist/REVEX product.\n'
+  'Atlantist Polywave Studio. Models are stored in this browser and can be exported as project JSON or a concept SVG sheet. GitHub Pages has local Wallt suggestions; live Wallt requires the server-hosted app and its server-managed provider configuration. Concept geometry and environment inputs are not structural validation.\n'
 );
 
 console.log('GitHub Pages artifact built: dist/');
 console.log('Included: index.html, css/browser-studio.css, js/browser-studio.js');
-console.log('Excluded: server, API, database, credentials, Wallt server runtime, billing, and collaboration services.');
+console.log('Excluded: server, database, credentials, billing, and collaboration services.');

@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#07111d">
+  <meta name="theme-color" content="#09131f">
   <meta name="color-scheme" content="dark">
-  <title>Atlantist Studio — Browser BIM</title>
-  <meta name="description" content="A browser-native BIM sandbox. Create, edit, save and export a local building model without an application server.">
+  <title>Atlantist — Polywave Studio</title>
+  <meta name="description" content="A compact parametric building workspace for editable geometry, adaptive polywave surfaces and project outputs.">
   <link rel="stylesheet" href="/css/browser-studio.css">
   <script type="importmap">
     {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
@@ -15,64 +15,49 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="Atlantist home"><span class="brand-mark">A</span><span>ATLANTIST <small> BROWSER STUDIO</small></span></a>
-    <div class="project-title"><span class="live-dot"></span><input id="project-name" aria-label="Project name" value="Untitled building" maxlength="80"></div>
-    <div class="top-actions">
-      <span class="local-indicator"><i></i> LOCAL SESSION</span>
-      <button class="btn btn-quiet" id="new-project">New</button>
-      <button class="btn btn-quiet" id="import-project">Import</button>
-      <button class="btn btn-primary" id="export-project">Export project ↗</button>
-      <input type="file" id="file-input" accept=".json,application/json" hidden>
-    </div>
+    <a class="brand" href="/" aria-label="Atlantist home"><span class="brand-mark">A</span><span>ATLANTIST <small>POLYWAVE</small></span></a>
+    <div class="project-title"><span class="save-dot"></span><input id="project-name" aria-label="Project name" value="Untitled project" maxlength="80"></div>
+    <nav class="mode-tabs" aria-label="Workspace mode">
+      <button class="mode-tab active" data-mode="model">Model</button><button class="mode-tab" data-mode="graph">Graph</button><button class="mode-tab" data-mode="sheets">Sheets</button><button class="mode-tab" data-mode="wallt">Wallt</button>
+    </nav>
+    <div class="top-actions"><span id="save-status" class="save-label">Local autosave</span><button class="icon-btn" id="new-project">New</button><button class="icon-btn" id="import-project">Open</button><button class="btn btn-primary" id="export-project">Export</button><input type="file" id="file-input" accept=".json,application/json" hidden></div>
   </header>
 
   <main class="workspace">
-    <aside class="tool-rail" aria-label="Model tools">
-      <div class="rail-label">BUILD</div>
+    <aside class="tool-rail" aria-label="Create geometry">
+      <span class="rail-label">CREATE</span>
       <button class="tool active" data-tool="select" title="Select (V)"><span>↖</span><small>Select</small></button>
-      <button class="tool" data-tool="wall" title="Add wall"><span>▤</span><small>Wall</small></button>
-      <button class="tool" data-tool="column" title="Add column"><span>▥</span><small>Column</small></button>
-      <button class="tool" data-tool="floor" title="Add floor"><span>▱</span><small>Floor</small></button>
+      <button class="tool" data-tool="wall" title="Add a straight segment"><span>╱</span><small>Segment</small></button>
+      <button class="tool" data-tool="column" title="Add a support node"><span>◈</span><small>Node</small></button>
+      <button class="tool" data-tool="floor" title="Add a planar surface"><span>▱</span><small>Surface</small></button>
+      <button class="tool" data-tool="polywave" title="Add an adaptive polywave surface"><span>〰</span><small>Polywave</small></button>
       <div class="rail-separator"></div>
-      <button class="tool" id="fit-view" title="Fit model to view"><span>⌗</span><small>Frame</small></button>
-      <button class="tool" id="reset-camera" title="Reset camera"><span>◇</span><small>Orbit</small></button>
+      <button class="tool" id="fit-view" title="Frame model"><span>⌗</span><small>Frame</small></button>
+      <button class="tool" id="reset-camera" title="Reset view"><span>◇</span><small>Orbit</small></button>
     </aside>
 
     <section class="viewport-column">
-      <div class="view-toolbar">
-        <div class="view-tabs"><button class="view-tab active">3D MODEL</button><span class="view-tab-muted">BROWSER GEOMETRY ENGINE</span></div>
-        <div class="view-actions"><button id="toggle-grid" class="icon-btn" aria-pressed="true">Grid <b>ON</b></button><button id="toggle-axes" class="icon-btn" aria-pressed="true">Axes <b>ON</b></button></div>
-      </div>
+      <div class="view-toolbar"><div class="view-label"><span id="view-title">MODEL SPACE</span><span id="view-subtitle">Adaptive geometry · metres</span></div><div class="view-actions"><button id="toggle-grid" class="icon-btn" aria-pressed="true">Grid <b>ON</b></button><button id="toggle-axes" class="icon-btn" aria-pressed="true">Axes <b>ON</b></button></div></div>
       <div class="viewport-wrap">
-        <canvas id="model-canvas" aria-label="Interactive 3D building model"></canvas>
-        <div class="viewport-hud"><span id="tool-hint">Select elements · drag to orbit · scroll to zoom</span><span id="model-count">0 ELEMENTS</span></div>
-        <div class="view-cube"><span>TOP</span><div> N </div><span>3D</span></div>
-        <div id="empty-hint" class="empty-hint"><div class="empty-glyph">⌂</div><strong>Your model starts here</strong><p>Add a wall, column, or floor from the left toolbar.</p><button class="btn btn-primary" id="create-demo">Load sample building</button></div>
+        <canvas id="model-canvas" aria-label="Interactive adaptive building model"></canvas>
+        <div class="viewport-hud"><span id="tool-hint">Select geometry · drag to orbit · scroll to zoom</span><span id="model-count">0 OBJECTS</span></div>
+        <div class="view-cube"><span>TOP</span><b>N</b><span>3D</span></div>
+        <div id="empty-hint" class="empty-hint"><div class="empty-glyph">⌂</div><strong>Shape the first system</strong><p>Start with a segment, surface, support or polywave form.</p><button class="btn btn-primary" id="create-demo">Open sample model</button></div>
+        <div id="sheet-overlay" class="sheet-overlay" hidden><div class="sheet-paper"><div class="sheet-grid"></div><div class="sheet-title"><span>ATLANTIST · CONCEPT SHEET</span><strong id="sheet-name">Untitled project</strong></div><div id="sheet-plan" class="sheet-plan"></div><div class="sheet-dimensions">MODEL PLAN · PROJECT UNITS: METRES · CONCEPT OUTPUT</div><div class="sheet-block"><span>MODEL OBJECTS</span><strong id="sheet-count">0</strong></div></div></div>
       </div>
-      <footer class="statusbar"><span><i class="status-ok"></i> Renderer ready</span><span id="save-status">Saved locally</span><span>Units: metres</span><span>Atlantist Web Engine · Preview</span></footer>
+      <footer class="statusbar"><span><i class="status-ok"></i> <span id="engine-status">Geometry engine ready</span></span><span id="selection-status">No selection</span><span id="environment-status">Environment not specified</span><span class="status-right">Polywave Studio · local project</span></footer>
     </section>
 
     <aside class="side-panel">
-      <section class="panel-section">
-        <div class="panel-heading"><span>PROJECT</span><span class="panel-kicker">LOCAL</span></div>
-        <div class="project-summary"><div class="project-icon">⌂</div><div><strong id="summary-name">Untitled building</strong><small>Browser workspace</small></div></div>
-        <div class="metric-grid"><div><strong id="element-total">0</strong><small>Elements</small></div><div><strong id="floor-total">0</strong><small>Floors</small></div><div><strong id="volume-total">0.0</strong><small>m³ volume</small></div></div>
-      </section>
-      <section class="panel-section element-section">
-        <div class="panel-heading"><span>MODEL TREE</span><span id="tree-count" class="panel-kicker">0 ITEMS</span></div>
-        <div id="element-list" class="element-list"><div class="tree-empty">No elements yet</div></div>
-      </section>
-      <section class="panel-section properties-section">
-        <div class="panel-heading"><span>PROPERTIES</span><span class="panel-kicker" id="property-type">NONE</span></div>
-        <div id="properties" class="properties-empty">Select an element to inspect its parameters.</div>
-      </section>
-      <section class="panel-section capability-section">
-        <div class="panel-heading"><span>CAPABILITIES</span><span class="panel-kicker">CLIENT-SIDE</span></div>
-        <div class="capability"><span class="capability-dot"></span><div><strong>Parametric primitives</strong><small>Editable dimensions and placement</small></div></div>
-        <div class="capability"><span class="capability-dot"></span><div><strong>Local project storage</strong><small>Autosaved in this browser</small></div></div>
-        <div class="capability"><span class="capability-dot"></span><div><strong>JSON interchange</strong><small>Import and export model data</small></div></div>
-        <p class="capability-note">This is an independent browser sandbox. No account, API, database, or private core is used.</p>
-      </section>
+      <section class="panel-section project-section"><div class="panel-heading"><span>PROJECT</span><span class="panel-kicker">LOCAL</span></div><div class="project-summary"><div class="project-icon">⌂</div><div><strong id="summary-name">Untitled project</strong><small id="project-revision">Revision 1 · saved in this browser</small></div></div><div class="metric-grid"><div><strong id="element-total">0</strong><small>Objects</small></div><div><strong id="segment-total">0</strong><small>Segments</small></div><div><strong id="volume-total">0.0</strong><small>m³ solid</small></div></div></section>
+      <div class="panel-scroll">
+        <section class="panel-section tree-section"><div class="panel-heading"><span>MODEL TREE</span><span id="tree-count" class="panel-kicker">0 OBJECTS</span></div><div id="element-list" class="element-list"><div class="tree-empty">No geometry yet</div></div></section>
+        <section class="panel-section properties-section"><div class="panel-heading"><span id="inspector-title">INSPECTOR</span><span class="panel-kicker" id="property-type">NONE</span></div><div id="properties" class="properties-empty">Select an object to edit its parameters.</div></section>
+        <section id="graph-section" class="panel-section graph-section" hidden><div class="panel-heading"><span>PARAMETER GRAPH</span><span class="panel-kicker">LIVE</span></div><div class="graph-flow"><div class="graph-node"><small>01 · INPUT</small><strong>Site context</strong><span>wind · snow · soil</span></div><i>↓</i><div class="graph-node"><small>02 · SEGMENT</small><strong>Adaptive partition</strong><span id="graph-segments">0 active segments</span></div><i>↓</i><div class="graph-node graph-node-active"><small>03 · GEOMETRY</small><strong id="graph-output">Polywave form</strong><span>surface &amp; member system</span></div></div><div id="environment-fields" class="env-fields"></div><button id="apply-environment" class="wide-btn">Apply site inputs</button><p class="inline-note">The current graph evaluates project geometry and context values in this browser. It does not run validated building physics or a structural solver.</p></section>
+        <section id="sheets-section" class="panel-section sheets-section" hidden><div class="panel-heading"><span>DRAWING SHEET</span><span class="panel-kicker">CONCEPT</span></div><p class="inline-note">Plan view is generated from the same model objects. Export an SVG sheet or the editable project file.</p><button class="wide-btn" id="export-sheet">Download SVG sheet</button></section>
+        <section id="wallt-section" class="panel-section wallt-section" hidden><div class="panel-heading"><span>WALLT · DESIGN ASSIST</span><span id="wallt-status" class="panel-kicker">LOCAL MODE</span></div><p class="inline-note">Describe a form or change. Local intent suggestions are available offline. Server AI is optional and uses the existing Atlantist provider configuration.</p><div id="wallt-thread" class="wallt-thread"><div class="wallt-message assistant">Tell Wallt what you want to shape. Suggestions are previewed before changing the model.</div></div><form id="wallt-form" class="wallt-form"><textarea id="wallt-prompt" rows="3" maxlength="1200" placeholder="Try: create a 9 metre long curved canopy with 12 segments"></textarea><div class="wallt-actions"><button type="button" class="text-btn" id="wallt-connection">Check provider</button><div class="button-pair"><button class="btn btn-quiet" type="submit">Suggest locally</button><button class="btn btn-primary" type="button" id="wallt-send" hidden>Ask Wallt</button></div></div></form><div class="provider-note"><strong>Provider status</strong><span id="provider-detail">No server checked. This session uses local suggestions; no API key is stored in the browser.</span></div></section>
+        <section id="context-section" class="panel-section context-section"><div class="panel-heading"><span>PHYSICAL CONTEXT</span><span id="context-badge" class="panel-kicker">UNSET</span></div><div id="context-summary" class="context-summary">Add site assumptions in Graph to attach context to this model.</div><div class="context-result"><span>Geometry checks</span><strong id="geometry-check">Ready</strong></div><div class="context-result"><span>Stability assessment</span><strong id="stability-check">Not assessed</strong></div><p class="inline-note">Context is recorded as assumptions. Structural stability requires site data and engineering analysis; appearance is not proof.</p></section>
+      </div>
     </aside>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

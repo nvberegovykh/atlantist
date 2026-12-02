@@ -22,17 +22,21 @@ for (const relative of required) {
 const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(dist, 'js', 'browser-studio.js'), 'utf8');
 
-for (const marker of ['id="model-canvas"', 'id="element-list"', 'id="properties"', 'id="export-project"', 'href="https://atlantist.cloud/app"']) {
-  if (!html.includes(marker)) throw new Error(`Studio launch markup missing: ${marker}`);
+for (const marker of ['id="model-canvas"', 'id="element-list"', 'id="properties"', 'id="export-project"', 'data-mode="graph"', 'data-mode="sheets"', 'data-mode="wallt"', 'id="export-sheet"']) {
+  if (!html.includes(marker)) throw new Error(`Polywave Studio markup missing: ${marker}`);
 }
 for (const marker of ['./css/browser-studio.css', './js/browser-studio.js', 'href="./"']) {
   if (!html.includes(marker)) throw new Error(`Relative Pages asset reference missing: ${marker}`);
 }
-for (const marker of ['localStorage', 'import * as THREE', 'OrbitControls', 'function parseProject(data)', 'escapeAttr(e.id)', 'Project exceeds the 5,000 element preview limit']) {
+for (const marker of ['localStorage', 'import * as THREE', 'OrbitControls', 'function parseProject(data)', 'function polywaveGeometry(e)', 'function localProposal(prompt)', 'function planSvg()', 'atlantist-polywave-project']) {
   if (!js.includes(marker)) throw new Error(`Browser Studio runtime marker missing: ${marker}`);
 }
-if (/\bfetch\s*\(|\/api\/|\bWebSocket\b|process\.env/i.test(js)) {
-  throw new Error('Browser Studio export must not require an application API or server environment.');
+const apiCalls = [...js.matchAll(/fetch\('([^']+)'/g)].map(match => match[1]);
+if (apiCalls.length !== 2 || apiCalls.some(route => !['/api/wallt-agent/health','/api/wallt-agent/chat'].includes(route))) {
+  throw new Error('Studio may only call the existing same-origin Wallt endpoints.');
+}
+if (/\/api\/(?!wallt-agent\/(?:health|chat))|\bWebSocket\b|process\.env|document\.cookie/i.test(js)) {
+  throw new Error('Browser Studio export contains a non-allowlisted server dependency.');
 }
 
-console.log('PASS: GitHub Pages artifact structure, full-workspace entry point, and browser-only boundary checks.');
+console.log('PASS: Polywave Studio artifact, geometry, local storage, outputs, and Wallt endpoint boundaries.');

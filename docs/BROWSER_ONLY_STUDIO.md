@@ -1,30 +1,27 @@
-# Browser-only Atlantist Studio
+# Atlantist Polywave Studio
 
-## Goal
-The standalone `/browser-studio.html` route is a static, browser-native BIM sandbox. It is intentionally independent of Express routes, PostgreSQL, authentication, and the private `@atlantist/core` package.
+## Product scope
 
-## Current client-side capabilities
-- Three.js viewport with orbit, pan, zoom, grid and axes
-- Parametric wall, column, and floor primitives
-- Editable dimensions, placement, rotation, and names
-- Model tree, selection, element deletion, and basic quantity/volume summary
-- Local autosave using browser localStorage
-- JSON project import/export with schema, element-type, numeric-range, identifier, and 5,000-element validation on import and local restore
-- Sample building for immediate exploration
+`/browser-studio.html` is the compact, local-first modeling workspace and the GitHub Pages product surface at `/studio/`. It uses one versioned model for geometry editing, the parameter graph, context inputs, Wallt suggestions and concept sheets.
 
-## Architecture boundaries
-- This page imports only Three.js and OrbitControls from a public browser CDN.
-- Project data remains in the browser. No project content is uploaded.
-- Do not bundle `@atlantist/core`, encryption keys, Stripe secrets, tax/PII logic, or other server-only modules into browser assets.
-- Account identity, secure payments, private tax workflows, remote collaboration, and hosted compute are not browser-only capabilities. They must remain explicitly separate optional services or be redesigned around safe client-side alternatives where technically possible.
+## Working in the studio
 
-## Next engineering stages
-1. Extract reusable geometry, parametric constraints, units, and project schema into browser-safe ES modules.
-2. Port suitable analysis and simulation routines to Web Workers and WebAssembly, with deterministic input/output contracts.
-3. Add IndexedDB-backed multi-project storage, versioned migrations, and resilient autosave.
-4. Add file-based interchange (JSON first; then IFC/DXF where browser-compatible libraries permit).
-5. Add a static-host build and test matrix, including offline/PWA behavior and browser compatibility.
-6. Audit existing BIM tools one by one for API coupling before migrating them. Never replace server-backed behavior with fake success states.
+- Create and edit straight segments, support nodes, planar surfaces and adaptive polywave surfaces in a Three.js model view.
+- Edit dimensions, placement, rotation, wave amplitude, wave count and base segment resolution. Wind and snow assumptions increase the generated polywave tessellation as a geometry sampling choice; they do not calculate structural response.
+- Review the compact parameter graph and enter optional wind, snow, seismic and soil assumptions. Missing values remain blank and are never filled with guessed site data.
+- Generate a plan concept sheet from the same model and export it as SVG.
+- Use offline local intent suggestions for creating proposed geometry. Each model change must be applied from a review card. If the same-origin Atlantist server is reachable, the user may explicitly send a prompt and compact model summary to the existing Wallt transformation endpoint after a notice that provider usage may cost money.
+- Autosave to the current browser. Import/export the versioned JSON project format; existing version 1 Browser Studio projects are accepted and converted on load.
 
-## Running
-Serve the repository's `public/` directory from any static file host and open `/browser-studio.html`. A local static server may be used for development because browsers restrict ES modules on `file://`; no Atlantist application server or database is required. The Three.js CDN currently requires network access. Full offline packaging is a later stage.
+## Product boundaries
+
+- Local storage is per browser and device. The studio does not persist projects to the Atlantist database or synchronize accounts.
+- GitHub Pages is static. It provides local suggestions only; server Wallt is unavailable there. A self-hosted/server deployment can expose the existing Wallt endpoint if its configured provider and database are available.
+- The server Wallt endpoint uses server-managed OpenAI configuration. No API key is collected or stored in this client. Sending a prompt is an explicit user action and may incur provider charges.
+- The environment inputs are assumptions, not measured site data. Basic geometry checks, generated triangulation and concept sheets do not establish physical stability, code compliance, permit readiness or constructability. Structural and building-performance solvers are not connected to this local model.
+- The polywave mesh is an experimental shape representation. It is not a validated constitutive model or a substitute for finite-element analysis.
+- The page loads Three.js from jsDelivr and therefore needs network access for the 3D viewport. Project editing and local suggestions otherwise run in the browser.
+
+## Build and publish
+
+Run `node scripts/build-pages.js` followed by `node scripts/test-pages.js` to build and validate the project-path-safe Pages artifact. Copy the resulting `dist/` contents into the tracked `studio/` directory for the branch-source Pages release. The artifact includes only the landing page and client HTML, CSS and JavaScript; it excludes the server, database and credentials.
