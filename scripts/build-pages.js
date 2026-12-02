@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+'use strict';
+
+// GitHub Pages export is intentionally isolated from the legacy server app.
+// It publishes only the browser-native Studio slice; no API, database, auth,
+// billing, Wallt runtime, or private server code is copied into the artifact.
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const output = path.join(root, 'dist');
+const sources = {
+  html: path.join(root, 'public', 'browser-studio.html'),
+  css: path.join(root, 'public', 'css', 'browser-studio.css'),
+  js: path.join(root, 'public', 'js', 'browser-studio.js'),
+};
+
+for (const [label, file] of Object.entries(sources)) {
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    throw new Error(`Pages build source missing (${label}): ${path.relative(root, file)}`);
+  }
+}
+
+fs.rmSync(output, { recursive: true, force: true });
+fs.mkdirSync(path.join(output, 'css'), { recursive: true });
+fs.mkdirSync(path.join(output, 'js'), { recursive: true });
+
+let html = fs.readFileSync(sources.html, 'utf8');
+const js = fs.readFileSync(sources.js, 'utf8');
+const css = fs.readFileSync(sources.css, 'utf8');
+
+html = html
+  .replace('href="/css/browser-studio.css"', 'href="./css/browser-studio.css"')
+  .replace('src="/js/browser-studio.js"', 'src="./js/browser-studio.js"')
+  .replace('href="/"', 'href="./"');
+
+if (html.includes('href="/css/browser-studio.css"') || html.includes('src="/js/browser-studio.js"') || html.includes('href="/"')) {
+  throw new Error('Pages export contains unresolved root-absolute asset paths.');
+}
+
+// A project Pages URL is hosted below /<repository>/, so root-absolute paths
+// would escape the project prefix. Keep this export self-contained and noindex
+// until the full product migration and custom-domain cutover are approved.
+html = html.replace(
+  '<meta name="viewport" content="width=device-width,initial-scale=1">',
+  '<meta name="viewport" content="width=device-width,initial-scale=1">\n  <meta name="robots" content="noindex,nofollow">'
+);
+html = html.replace(
+  '</head>',
+  '  <meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\' https://cdn.jsdelivr.net; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; connect-src \'self\'; font-src \'self\' data:; object-src \'none\'; base-uri \'self\'; frame-ancestors \'none\'">\n</head>'
+);
+
+const forbidden = [
+  [/\bfetch\s*\(/i, 'network fetch'],
+  [/\bXMLHttpRequest\b/i, 'XMLHttpRequest'],
+  [/\bWebSocket\b/i, 'WebSocket'],
+  [/\/api\//i, 'API route'],
+  [/document\.cookie/i, 'cookie access'],
+  [/process\.env/i, 'server environment access'],
+  [/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i, 'private key'],
+  [/\bsk-(?:live|test)-[A-Za-z0-9]{16,}/i, 'Stripe secret'],
+  [/\bsk-[A-Za-z0-9]{24,}/i, 'AI provider key'],
+  [/\bgh[pous]_[A-Za-z0-9_]{20,}/i, 'GitHub token'],
+  [/\bAKIA[A-Z0-9]{16}\b/i, 'AWS access key'],
+  [/(?:postgres|redis):\/\/[^\s:'"]+:[^\s@'"]+@/i, 'database credential URL'],
+];
+
+for (const [pattern, label] of forbidden) {
+  if (pattern.test(html) || pattern.test(js) || pattern.test(css)) {
+    throw new Error(`Pages artifact rejected: found forbidden ${label} marker.`);
+  }
+}
+
+fs.writeFileSync(path.join(output, 'index.html'), html);
+fs.writeFileSync(path.join(output, 'css', 'browser-studio.css'), css);
+fs.writeFileSync(path.join(output, 'js', 'browser-studio.js'), js);
+fs.writeFileSync(
+  path.join(output, 'README.txt'),
+  'Atlantist Browser Studio preview. Local browser storage only. This is not the complete Atlantist/REVEX product.\n'
+);
+
+console.log('GitHub Pages artifact built: dist/');
+console.log('Included: index.html, css/browser-studio.css, js/browser-studio.js');
+console.log('Excluded: server, API, database, credentials, Wallt server runtime, billing, and collaboration services.');
